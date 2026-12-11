@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from core.database import get_db
 from core.logging_config import get_logger
-from models.models import Player
+from models.models import Player, TichubePlayer
 from dto.player import PlayerCreate, PlayerUpdate, PlayerResponse
 from utils.hangul_converter import convert_hangul_to_english
 from services.storage_service import storage_service
@@ -257,6 +257,7 @@ def delete_player(player_id: int, db: Session = Depends(get_db)):
     if player.profile_url and "supabase" in player.profile_url:
         storage_service.delete_profile_image(player.profile_url)
 
+    db.query(TichubePlayer).filter_by(player_id=player_id).delete()
     db.delete(player)
     db.commit()
 

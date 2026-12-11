@@ -151,3 +151,22 @@ class DeletedMatch(Base):
 
     def __repr__(self):
         return f"<DeletedMatch(match_id={self.match_id}, deleted_at={self.deleted_at})>"
+
+
+class TichubePlayer(Base):
+    """티츄비 계정과 매니저 선수의 1:1 연결."""
+
+    __tablename__ = "tichube_players"
+
+    player_id = Column(Integer, ForeignKey("tichu_players.id", ondelete="CASCADE"), primary_key=True)
+    account = Column(String(80), nullable=False)
+    account_key = Column(String(240), nullable=False, unique=True)
+
+
+class TichubeImport(Base):
+    """경기 삭제 이후에도 동일 리플레이의 재등록을 막는 가져오기 기록."""
+
+    __tablename__ = "tichube_imports"
+
+    replay_id = Column(String(20), primary_key=True)
+    match_id = Column(Integer, ForeignKey("tichu_matches.id", ondelete="SET NULL"), unique=True)

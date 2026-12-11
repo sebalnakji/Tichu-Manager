@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from core import season as season_rules
 from core.logging_config import get_logger
-from models.models import DeletedMatch, Match, MatchStats, Player
+from models.models import DeletedMatch, Match, MatchStats, Player, TichubeImport
 
 logger = get_logger(__name__)
 
@@ -71,6 +71,10 @@ def purge_expired(db: Session) -> int:
     db.query(Match).filter(
         Match.id.in_(match_ids), Match.status == DELETED_STATUS
     ).delete(synchronize_session=False)
+    db.query(TichubeImport).filter(
+        TichubeImport.match_id.in_(match_ids),
+        ~TichubeImport.match_id.in_(db.query(Match.id)),
+    ).update({TichubeImport.match_id: None}, synchronize_session=False)
     db.query(DeletedMatch).filter(DeletedMatch.match_id.in_(match_ids)).delete(synchronize_session=False)
     db.commit()
     logger.info(f"휴지통 영구 삭제 {len(match_ids)}건: {match_ids}")
@@ -100,7 +104,10 @@ def list_trash(db: Session) -> List[Dict]:
 
 
 def delete_trash_rows_without_match(db: Session) -> None:
-    """데이터 초기화로 판이 사라진 휴지통 기록 정리 (commit은 호출한 쪽)"""
+    """초기화로 사라진 판의 휴지통 기록과 리플레이 연결을 정리한다."""
     db.query(DeletedMatch).filter(
         ~DeletedMatch.match_id.in_(db.query(Match.id))
     ).delete(synchronize_session=False)
+    db.query(TichubeImport).filter(
+        ~TichubeImport.match_id.in_(db.query(Match.id))
+    ).update({TichubeImport.match_id: None}, synchronize_session=False)

@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "티츄 매니저 리플레이 가져오기",
+  "version": "1.0.0",
+  "description": "로그인한 티츄비에서 지정한 완료 리플레이를 읽어 티츄 매니저에 전달합니다.",
+  "host_permissions": ["https://tichu.be/*"],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://tichu.be/replay/game/tichu/*"],
+      "js": ["capture.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://tichu.be/replay/game/tichu/*"],
+      "js": ["replay.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://agreed-sandie-sebalnakji-c5f65f99.koyeb.app/settings*",
+        "http://localhost/settings*",
+        "http://127.0.0.1/settings*"
+      ],
+      "js": ["manager-bridge.js"]
+    }
+  ]
+}

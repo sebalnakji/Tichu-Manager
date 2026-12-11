@@ -12,7 +12,7 @@ from core import season as season_rules
 from core.database import get_db
 from core.properties import settings
 from core.logging_config import get_logger
-from models.models import Player, Match, MatchStats
+from models.models import Player, Match, MatchStats, TichubePlayer
 from dto.player import PlayerResponse
 from services import match_trash_service as match_trash
 
@@ -81,6 +81,7 @@ def delete_user_by_admin(
         )
 
     player_name = player.name
+    db.query(TichubePlayer).filter_by(player_id=player_id).delete()
     db.delete(player)
     db.commit()
 
@@ -106,6 +107,7 @@ def reset_all_data(
         match_trash.delete_trash_rows_without_match(db)
 
         # 플레이어 삭제
+        db.query(TichubePlayer).delete()
         players_count = db.query(Player).delete()
 
         db.commit()
@@ -288,6 +290,9 @@ def reset_data(
                     Player.created_at >= start_date,
                     Player.created_at < end_date,
                 )
+            db.query(TichubePlayer).filter(
+                TichubePlayer.player_id.in_(q.with_entities(Player.id))
+            ).delete(synchronize_session=False)
             return q.delete(synchronize_session=False)
 
         table = req.table
