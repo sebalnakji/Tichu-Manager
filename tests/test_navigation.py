@@ -1,4 +1,5 @@
 import re
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -42,3 +43,21 @@ def test_match_edit_list_marks_scoreboard_return_path():
     assert "/scoreboard/${match.id}?return_to=match-edit" in html
     assert "get('open') === 'match-edit'" in html
     assert "showMatchEditModal();" in html
+
+
+def test_settings_uses_content_hash_for_tichube_import_script(monkeypatch):
+    from fastapi.testclient import TestClient
+    from core import logging_config
+
+    monkeypatch.chdir(TEMPLATES_DIR.parent / "src")
+    monkeypatch.setattr(logging_config, "setup_logging", lambda: None)
+    from main import app
+
+    with TestClient(app) as client:
+        page = client.get("/settings")
+        assert page.status_code == 200
+        script_url = re.search(r'src="(/static/js/tichube-import\.js\?v=[a-f0-9]{16})"', page.text)
+        assert script_url
+        script = client.get(script_url[1])
+        assert script.status_code == 200
+        assert script_url[1].endswith(sha256(script.content).hexdigest()[:16])

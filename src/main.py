@@ -2,11 +2,14 @@
 Tichu Manager - FastAPI Application
 티츄 게임 관리 웹 애플리케이션
 """
+from contextlib import asynccontextmanager
+from hashlib import sha256
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.responses import HTMLResponse
-from contextlib import asynccontextmanager
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
@@ -81,10 +84,14 @@ app = FastAPI(
 
 
 # 정적 파일 및 템플릿 설정
-app.mount("/static", StaticFiles(directory="../static"), name="static")
+static_dir = Path(__file__).resolve().parents[1] / "static"
+app.mount("/static", StaticFiles(directory=static_dir), name="static")
 templates = Jinja2Templates(directory="../templates")
 # 모든 페이지에서 시즌 목록·현재 시즌 사용 (base.html → window.TICHU_SEASONS, 렌더할 때마다 한국 날짜로 계산)
 templates.env.globals["season_context"] = season_rules.season_context
+templates.env.globals["tichube_script_version"] = sha256(
+    (static_dir / "js" / "tichube-import.js").read_bytes()
+).hexdigest()[:16]
 
 
 # API 라우터 등록
