@@ -75,6 +75,13 @@
     .s-text-secondary { color: var(--text-secondary); }
     .s-text-muted { color: var(--text-muted); }
     .s-input { color: var(--input-text); background: transparent; }
+    #tichube-player,
+    #tichube-player option {
+        background-color: var(--bg-card);
+        color: var(--input-text);
+    }
+    #tichube-player { color-scheme: light; }
+    [data-theme="dark"] #tichube-player { color-scheme: dark; }
     .s-error { background-color: var(--error-bg); color: var(--error-text); }
     .s-toggle-label { color: var(--toggle-label); }
     .s-toggle-sub { color: var(--toggle-sub); }
@@ -247,6 +254,11 @@
                             </button>
                             <p id="tichube-mapping-status" role="status" class="text-sm s-text-primary break-words"></p>
                         </form>
+                        <section class="mt-4 space-y-2" aria-labelledby="tichube-links-heading">
+                            <h3 id="tichube-links-heading" class="text-sm font-bold s-text-primary">연결된 선수</h3>
+                            <p id="tichube-links-empty" class="text-sm s-text-secondary" hidden>연결된 선수가 없습니다.</p>
+                            <ul id="tichube-links" class="space-y-2"></ul>
+                        </section>
                     </details>
                     <button onclick="showMatchEditModal()" class="w-full flex items-center justify-between p-5 s-card rounded-2xl shadow-sm transition active:scale-95" style="hover:background-color:var(--bg-card-sub)">
                         <div class="flex items-center gap-4">

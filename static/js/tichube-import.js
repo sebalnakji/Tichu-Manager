@@ -11,7 +11,9 @@
     const accountInput = document.getElementById("tichube-account");
     const mappingButton = document.getElementById("tichube-mapping-button");
     const mappingStatus = document.getElementById("tichube-mapping-status");
-    const accounts = new Map();
+    const linkedList = document.getElementById("tichube-links");
+    const linkedEmpty = document.getElementById("tichube-links-empty");
+    const playersById = new Map();
     let pending;
 
     async function managerRequest(path, method = "GET", data) {
@@ -31,14 +33,59 @@
         return body;
     }
 
+    function showSelectedAccount() {
+        accountInput.value = playersById.get(playerSelect.value)?.account ?? "";
+        mappingButton.disabled = !playerSelect.value;
+        mappingStatus.textContent = "";
+    }
+
+    function renderLinks() {
+        const rows = [];
+        for (const player of playersById.values()) {
+            if (!player.account) continue;
+
+            const row = document.createElement("li");
+            row.className = "s-user-row flex items-center justify-between gap-3 rounded-xl px-3 py-2.5";
+
+            const labels = document.createElement("div");
+            labels.className = "min-w-0";
+            const name = document.createElement("p");
+            name.className = "text-sm font-bold s-text-primary break-words";
+            name.textContent = player.name;
+            const account = document.createElement("p");
+            account.className = "text-sm s-text-secondary break-all";
+            account.textContent = player.account;
+            labels.append(name, account);
+
+            const edit = document.createElement("button");
+            edit.type = "button";
+            edit.className = "s-card-sub shrink-0 rounded-lg px-3 py-2 text-sm font-bold s-text-primary";
+            edit.textContent = "수정";
+            edit.setAttribute("aria-label", player.name + " 연결 수정");
+            edit.addEventListener("click", () => {
+                if (playerSelect.disabled) return;
+                playerSelect.value = String(player.id);
+                showSelectedAccount();
+                accountInput.focus();
+                accountInput.select();
+            });
+
+            row.append(labels, edit);
+            rows.push(row);
+        }
+        linkedList.replaceChildren(...rows);
+        linkedEmpty.hidden = rows.length > 0;
+    }
+
     async function loadPlayers() {
         try {
             const players = await managerRequest("/players");
             playerSelect.replaceChildren(new Option("선수 선택", ""));
             for (const player of players) {
-                accounts.set(String(player.id), player.account);
+                playersById.set(String(player.id), player);
                 playerSelect.append(new Option(player.name, player.id));
             }
+            renderLinks();
             mappingStatus.textContent = players.length ? "" : "매니저에 선수를 먼저 등록해 주세요.";
         } catch (error) {
             mappingStatus.textContent = error.message;
@@ -46,27 +93,29 @@
     }
 
     panel.addEventListener("toggle", () => {
-        if (panel.open && !accounts.size) loadPlayers();
+        if (panel.open && !playersById.size) loadPlayers();
     });
 
-    playerSelect.addEventListener("change", () => {
-        accountInput.value = accounts.get(playerSelect.value) ?? "";
-        mappingButton.disabled = !playerSelect.value;
-        mappingStatus.textContent = "";
-    });
+    playerSelect.addEventListener("change", showSelectedAccount);
 
     mappingForm.addEventListener("submit", async event => {
         event.preventDefault();
         const playerId = playerSelect.value;
         if (!playerId || mappingButton.disabled) return;
         mappingButton.disabled = true;
+        playerSelect.disabled = true;
+        accountInput.readOnly = true;
         try {
             const saved = await managerRequest("/players/" + playerId, "PUT", {account: accountInput.value.trim() || null});
-            accounts.set(playerId, saved.account);
+            playersById.get(playerId).account = saved.account;
+            accountInput.value = saved.account ?? "";
+            renderLinks();
             mappingStatus.textContent = saved.account ? "계정 연결을 저장했습니다." : "계정 연결을 해제했습니다.";
         } catch (error) {
             mappingStatus.textContent = error.message;
         } finally {
+            playerSelect.disabled = false;
+            accountInput.readOnly = false;
             mappingButton.disabled = !playerSelect.value;
         }
     });
