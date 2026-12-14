@@ -27,16 +27,73 @@
     }
     .replay-panel { background: var(--replay-panel); border: 1px solid var(--replay-border); }
     .replay-muted { color: var(--replay-muted); }
-    .replay-button, .replay-card {
+    .replay-button {
         color: var(--replay-text);
         background: var(--replay-panel-sub);
         border: 1px solid var(--replay-border);
     }
     .replay-button:disabled { opacity: .5; }
     .replay-button { min-height: 44px; }
-    .replay-controls { position: sticky; top: .5rem; z-index: 1; }
-    .replay-seat[data-turn="true"] { border-color: var(--replay-accent); }
-    .replay-card { display: inline-block; border-radius: .35rem; padding: .2rem .42rem; font-weight: 700; }
+    .replay-turn { border-color: var(--replay-accent); }
+    .replay-board {
+        color: #f0fdf4;
+        background: radial-gradient(ellipse at top, #185949, #0b392f);
+        border: 1px solid #2e7564;
+    }
+    .replay-board-note { color: #d1fae5; }
+    .replay-board-previous { border-top: 1px solid #408372; }
+    .replay-cards { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .replay-card {
+        --card-ink: #344054;
+        --card-tint: #f1f5f9;
+        --card-edge: #94a3b8;
+        display: inline-grid;
+        grid-template-rows: auto 1fr;
+        width: 2.45rem;
+        height: 3.35rem;
+        padding: .16rem .27rem;
+        border: 1px solid var(--card-edge);
+        border-bottom-width: 3px;
+        border-radius: .45rem;
+        background: linear-gradient(155deg, #fff 28%, var(--card-tint));
+        color: var(--card-ink);
+        box-shadow: 0 1px 2px #0f172a26;
+        font-weight: 900;
+        line-height: 1.05;
+    }
+    .replay-card[data-suit="star"] { --card-ink: #805000; --card-tint: #fff1cb; --card-edge: #d49a2b; }
+    .replay-card[data-suit="heart"] { --card-ink: #a21d4d; --card-tint: #ffe4ed; --card-edge: #e97c9c; }
+    .replay-card[data-suit="bolt"] { --card-ink: #4936ad; --card-tint: #eee9ff; --card-edge: #9c8be8; }
+    .replay-card[data-suit="cloud"] { --card-ink: #075d77; --card-tint: #dff5ff; --card-edge: #62b5d3; }
+    .replay-card[data-suit="dog"] { --card-ink: #704326; --card-tint: #f9ebdb; --card-edge: #c89163; }
+    .replay-card[data-suit="sparrow"] { --card-ink: #376320; --card-tint: #edf8d9; --card-edge: #97b463; }
+    .replay-card[data-suit="phoenix"] { --card-ink: #a43613; --card-tint: #ffe7d8; --card-edge: #e98954; }
+    .replay-card[data-suit="dragon"] { --card-ink: #07624e; --card-tint: #dcf7e7; --card-edge: #58b590; }
+    .replay-card[data-special="true"] { grid-template-rows: 1fr auto; text-align: center; }
+    .replay-card-rank { font-size: .94rem; }
+    .replay-card-name { font-size: .65rem; }
+    .replay-card-mark {
+        align-self: center;
+        justify-self: center;
+        font: 700 1.4rem/1 "Segoe UI Symbol", "Apple Symbols", sans-serif;
+    }
+    .replay-card-bolt {
+        width: .85em;
+        height: .85em;
+        background: currentColor;
+        clip-path: polygon(48% 0, 88% 0, 65% 39%, 92% 39%, 22% 100%, 39% 56%, 8% 56%);
+    }
+    .replay-card[data-special="true"] .replay-card-mark { font-family: "Apple Color Emoji", "Segoe UI Emoji", sans-serif; }
+    .replay-cards-large .replay-card { width: 2.9rem; height: 3.95rem; }
+    .replay-cards-large .replay-card-rank { font-size: 1.1rem; }
+    .replay-cards-large .replay-card-mark { font-size: 1.65rem; }
+    .replay-exchange-row {
+        display: grid;
+        grid-template-columns: 2.45rem minmax(0, 1fr);
+        align-items: center;
+        gap: .4rem;
+        min-width: 0;
+    }
     #replay-position { accent-color: var(--replay-accent); }
 </style>
 <div class="replay-page fixed inset-0 overflow-y-auto">
@@ -51,7 +108,7 @@
 
         <div id="replay-content" hidden>
             <p id="replay-start" class="mb-3 text-sm replay-muted" hidden></p>
-            <section aria-label="재생 제어" class="replay-controls replay-panel rounded-2xl p-3 mb-3">
+            <section aria-label="재생 제어" class="replay-panel rounded-2xl p-3 mb-3">
                 <div class="flex justify-between gap-3 text-sm">
                     <label for="replay-position" class="font-bold">재생 위치</label>
                     <span id="replay-time" class="tabular-nums"></span>
@@ -76,10 +133,23 @@
                     <p id="replay-score" class="font-bold text-right"></p>
                 </div>
                 <p id="replay-note" class="text-sm replay-muted mt-1" hidden></p>
-                <div id="replay-moves" class="space-y-2 mt-3"></div>
             </section>
 
-            <section aria-label="참가자 손패" id="replay-hands" class="grid sm:grid-cols-2 gap-3"></section>
+            <section aria-labelledby="replay-board-title" id="replay-board" class="replay-board rounded-2xl p-4 mb-3" hidden>
+                <h2 id="replay-board-title" class="text-sm font-bold replay-board-note">테이블에 깔린 카드</h2>
+                <div id="replay-table" class="mt-2"></div>
+                <details id="replay-earlier" class="replay-board-previous mt-3 pt-2 text-sm" hidden>
+                    <summary class="cursor-pointer py-1 font-bold">이 트릭에 먼저 낸 카드</summary>
+                    <div id="replay-earlier-cards" class="space-y-2 pt-2"></div>
+                </details>
+            </section>
+
+            <section aria-label="현재 차례 손패" id="replay-turn" hidden></section>
+            <section aria-label="네 선수의 손패와 카드 교환" id="replay-exchange" hidden>
+                <p id="replay-exchange-note" class="mb-2 text-sm replay-muted" hidden></p>
+                <div id="replay-hands" class="grid sm:grid-cols-2 gap-3"></div>
+            </section>
+            <section aria-label="가져간 카드" id="replay-captures" class="replay-panel rounded-2xl p-3 mt-3 space-y-2" hidden></section>
         </div>
     </div>
 </div>
@@ -96,8 +166,16 @@
         const toggle = get('play');
         const phases = {LATI: '라지 티츄', EXCHANGE: '카드 교환', PLAY: '카드 내기', DRAGON: '용 카드 처리', END: '경기 종료'};
         const teams = {A: 'A팀', B: 'B팀'};
+        const suits = {
+            별: ['star', '★'], 하트: ['heart', '♥'], 번개: ['bolt', ''], 구름: ['cloud', '☁'],
+            빨강: ['heart', '◆'], 초록: ['dragon', '●'], 파랑: ['cloud', '●'], 검정: ['', '◆'],
+            칼: ['bolt', '⚔︎'], 탑: ['star', '▥'], 옥: ['dragon', '◆'],
+        };
+        const specials = {
+            개: ['dog', '🐕'], 참새: ['sparrow', '🐦'], 봉황: ['phoenix', '🐦‍🔥'], 용: ['dragon', '🐉'],
+        };
         let players, frames, index = 0, timer;
-        const hands = [];
+        const exchangesByRound = new Map();
 
         function element(tag, classes, text) {
             const node = document.createElement(tag);
@@ -106,26 +184,97 @@
             return node;
         }
 
-        function cardList(cards) {
-            const list = element('div', 'flex flex-wrap gap-1');
-            for (const card of cards) list.append(element('span', 'replay-card text-sm', card));
+        function playingCard(label) {
+            const [suit, rank] = label?.split(' ') ?? [];
+            const special = Object.hasOwn(specials, label) ? specials[label] : null;
+            const normal = Object.hasOwn(suits, suit) ? suits[suit] : null;
+            const [style, mark] = special ?? normal ?? ['', '?'];
+            const card = element('span', 'replay-card');
+            card.setAttribute('role', 'img');
+            card.setAttribute('aria-label', label ?? '카드 미기록');
+            card.dataset.suit = style;
+            if (special) {
+                card.dataset.special = 'true';
+                card.append(element('span', 'replay-card-mark', mark), element('span', 'replay-card-name', label));
+            } else {
+                const value = rank ?? (/^(?:[2-9]|10|[JQKA])$/.test(label) ? label : '');
+                const markClass = suit === '번개' ? 'replay-card-mark replay-card-bolt' : 'replay-card-mark';
+                card.append(element('span', 'replay-card-rank', value),
+                    element('span', markClass, mark));
+            }
+            return card;
+        }
+
+        function cardList(cards, large = false) {
+            const list = element('div', large ? 'replay-cards replay-cards-large' : 'replay-cards');
+            list.append(...cards.map(playingCard));
             return list;
         }
 
-        function makeHand(player) {
-            const panel = element('article', 'replay-panel replay-seat rounded-xl p-3');
-            const name = element('h2', 'font-black', player.name + ' · ' + teams[player.team]);
-            const info = element('p', 'replay-muted text-sm my-1');
-            const cards = element('div', 'mt-2');
-            panel.append(name, info, cards);
-            get('hands').append(panel);
-            hands.push({panel, info, cards});
+        function exchangeList(label, events, playerKey) {
+            if (!events.length) return null;
+            const group = element('div', 'space-y-1 min-w-0');
+            group.append(element('h3', 'font-bold text-xs replay-muted', label));
+            for (const exchange of events) {
+                const row = element('div', 'replay-exchange-row');
+                row.append(playingCard(exchange.card), element('span', 'text-xs break-words',
+                    players[exchange[playerKey]].name + (exchange.card ? '' : ' · 카드 미기록')));
+                group.append(row);
+            }
+            return group;
         }
 
-        function move(label, cards = []) {
-            const row = element('div', 'flex flex-wrap items-center gap-2');
-            row.append(element('span', 'font-bold text-sm', label), cardList(cards));
+        function makeHand(playerIndex, seat, turnLabel = '', exchanges = []) {
+            const player = players[playerIndex];
+            const panel = element('article', 'replay-panel rounded-2xl p-3' + (turnLabel ? ' replay-turn' : ''));
+            if (turnLabel) panel.append(element('p', 'replay-muted font-bold text-xs mb-1', turnLabel));
+            panel.append(element('h2', 'font-black break-words', player.name + ' · ' + teams[player.team]));
+            const info = [
+                seat.passed ? '패스' : '',
+                seat.rank === null ? '' : seat.rank + '위',
+                seat.call === 'grand' ? '라지 티츄' : seat.call === 'tichu' ? '스몰 티츄' : '',
+            ].filter(Boolean).join(' · ');
+            if (info) panel.append(element('p', 'replay-muted text-sm mt-1', info));
+
+            const hand = element('div', 'mt-2');
+            hand.append(seat.hand?.length ? cardList(seat.hand) :
+                element('p', 'replay-muted text-sm', seat.hand ? '남은 카드 없음' : '손패 기록 없음'));
+            panel.append(hand);
+            const sent = exchangeList('보낸 카드', exchanges.filter(event => event.sender === playerIndex), 'receiver');
+            const received = exchangeList('받은 카드', exchanges.filter(event => event.receiver === playerIndex), 'sender');
+            if (sent || received) {
+                const history = element('div', 'grid grid-cols-2 gap-2 mt-3');
+                if (sent) history.append(sent);
+                if (received) history.append(received);
+                panel.append(history);
+            }
+            return panel;
+        }
+
+        function move(label, cards, large = false) {
+            const row = element('div', 'space-y-1');
+            row.append(element('p', 'font-bold text-sm break-words', label), cardList(cards, large));
             return row;
+        }
+
+        function showTable(frame) {
+            const board = get('board');
+            const earlier = get('earlier');
+            board.hidden = frame.phase !== 'PLAY' && frame.phase !== 'DRAGON';
+            if (board.hidden) {
+                earlier.open = false;
+                return;
+            }
+            const last = frame.plays.at(-1);
+            get('table').replaceChildren(last
+                ? move(players[last.by].name + ' · 마지막으로 낸 카드', last.cards, true)
+                : element('p', 'replay-board-note text-sm', '테이블이 비어 있습니다.'));
+            const prior = frame.plays.slice(0, -1);
+            earlier.hidden = !prior.length;
+            if (earlier.hidden) earlier.open = false;
+            get('earlier-cards').replaceChildren(
+                ...prior.map(play => move(players[play.by].name, play.cards))
+            );
         }
 
         function time(ms) {
@@ -138,37 +287,35 @@
             const frame = frames[index];
             position.value = index;
             get('time').textContent = time(frame.at_ms) + ' / ' + time(frames.at(-1).at_ms);
-            get('phase').textContent = frame.phase === 'END' ? phases.END :
-                frame.round + '라운드 · ' + (phases[frame.phase] ?? '진행');
+            const phase = frame.exchangeRecap ? '카드 교환 결과' : (phases[frame.phase] ?? '진행');
+            get('phase').textContent = frame.phase === 'END' ? phase : frame.round + '라운드 · ' + phase;
             get('score').textContent = 'A팀 ' + (frame.score_a ?? '—') + ' · B팀 ' + (frame.score_b ?? '—');
             const notes = [];
             if (frame.wish !== null) notes.push('참새 요청 ' + ({11: 'J', 12: 'Q', 13: 'K', 14: 'A'}[frame.wish] ?? frame.wish));
-            if (frame.dragon !== null) notes.push(players[frame.dragon].name + '님이 용 카드를 넘길 차례');
             get('note').textContent = notes.join(' · ');
             get('note').hidden = !notes.length;
 
-            const moves = [
-                ...frame.exchanges.map(event => move(
-                    players[event.sender].name + ' → ' + players[event.receiver].name,
-                    event.card ? [event.card] : []
-                )),
-                ...frame.plays.map(play => move(players[play.by].name + ' 낸 카드', play.cards)),
-                ...frame.captures.map(event => move(players[event.by].name + ' 획득', event.cards)),
-            ];
-            get('moves').replaceChildren(...moves);
-            frame.seats.forEach((seat, i) => {
-                const {panel, info, cards} = hands[i];
-                const active = frame.turn === i && frame.phase === 'PLAY';
-                panel.dataset.turn = active;
-                info.textContent = [
-                    active ? '차례' : '', seat.passed ? '패스' : '',
-                    seat.rank === null ? '' : seat.rank + '위',
-                    seat.call === 'grand' ? '라지 티츄' : seat.call === 'tichu' ? '스몰 티츄' : '',
-                ].filter(Boolean).join(' · ');
-                cards.replaceChildren(seat.hand?.length
-                    ? cardList(seat.hand)
-                    : element('span', 'replay-muted text-sm', seat.hand ? '남은 카드 없음' : '손패 기록 없음'));
-            });
+            showTable(frame);
+            const preparing = frame.phase === 'LATI' || frame.phase === 'EXCHANGE';
+            get('exchange').hidden = !preparing;
+            if (preparing) {
+                const exchanges = (exchangesByRound.get(frame.round) ?? []).filter(event => event.frame <= index);
+                get('exchange-note').hidden = frame.phase !== 'EXCHANGE' || exchanges.length > 0;
+                get('exchange-note').textContent = '이 시점에 기록된 카드 교환이 없습니다.';
+                get('hands').replaceChildren(...frame.seats.map((seat, i) => makeHand(i, seat, '', exchanges)));
+            }
+            const turn = get('turn');
+            const dragon = frame.phase === 'DRAGON' && frame.dragon !== null;
+            const actor = dragon ? frame.dragon : frame.turn;
+            turn.hidden = frame.phase !== 'PLAY' && frame.phase !== 'DRAGON';
+            if (!turn.hidden) {
+                turn.replaceChildren(actor === null
+                    ? element('p', 'replay-panel replay-muted rounded-2xl p-3 text-sm', '현재 차례 기록이 없습니다.')
+                    : makeHand(actor, frame.seats[actor], dragon ? '용 카드를 넘길 차례' : '현재 차례'));
+            }
+            const captures = get('captures');
+            captures.hidden = !frame.captures.length;
+            captures.replaceChildren(...frame.captures.map(event => move(players[event.by].name + ' · 가져간 카드', event.cards)));
             get('prev').disabled = index === 0;
             get('next').disabled = index === frames.length - 1;
         }
@@ -181,7 +328,9 @@
 
         function advance() {
             if (index >= frames.length - 1) { pause(); return; }
-            const delay = (frames[index + 1].at_ms - frames[index].at_ms) / Number(get('speed').value);
+            const frame = frames[index];
+            const gap = frame.exchangeRecap ? 850 : frames[index + 1].at_ms - frame.at_ms;
+            const delay = gap / Number(get('speed').value);
             timer = setTimeout(() => {
                 showFrame(index + 1);
                 advance();
@@ -214,12 +363,27 @@
                 }
                 if (response.status === 404) throw new Error('이 경기에 저장된 리플레이가 없습니다.');
                 if (!response.ok) throw new Error('리플레이를 불러올 수 없습니다.');
-                ({players, frames} = await response.json());
-                hands.length = 0;
-                get('hands').replaceChildren();
-                players.forEach(makeHand);
-                if (frames[0].round > 1) {
-                    get('start').textContent = frames[0].round + '라운드부터 재생할 수 있습니다.';
+                const archive = await response.json();
+                players = archive.players;
+                frames = archive.frames.flatMap((frame, i) => {
+                    const previous = archive.frames[i - 1];
+                    if (previous?.phase === 'EXCHANGE' && previous.round === frame.round &&
+                        frame.phase === 'PLAY' && frame.exchanges.length && !frame.plays.length) {
+                        // 첫 차례와 같은 프레임에 기록된 마지막 교환도 별도로 확인할 수 있다.
+                        return [{...frame, phase: 'EXCHANGE', exchangeRecap: true}, {...frame, exchanges: []}];
+                    }
+                    return [frame];
+                });
+                exchangesByRound.clear();
+                frames.forEach((frame, i) => {
+                    if (!frame.exchanges.length) return;
+                    if (!exchangesByRound.has(frame.round)) exchangesByRound.set(frame.round, []);
+                    exchangesByRound.get(frame.round).push(...frame.exchanges.map(event => ({...event, frame: i})));
+                });
+                const first = frames[0];
+                if (first.round > 1 || first.phase === 'PLAY') {
+                    const phase = first.phase === 'PLAY' ? ' 카드 내기' : '';
+                    get('start').textContent = first.round + '라운드' + phase + '부터 재생할 수 있습니다.';
                     get('start').hidden = false;
                 }
                 position.max = frames.length - 1;
