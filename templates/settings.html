@@ -243,8 +243,17 @@
                                     class="w-full rounded-xl border py-2.5 font-bold s-text-primary disabled:opacity-50">
                                 리플레이 일괄 가져오기
                             </button>
-                            <p id="tichube-batch-status" role="status" class="text-sm s-text-primary break-words"></p>
-                            <ul id="tichube-batch-errors" class="space-y-1 text-sm s-text-secondary break-words"></ul>
+                            <div id="tichube-batch-result" class="s-card-sub rounded-xl p-3 space-y-2" hidden>
+                                <p id="tichube-batch-status" role="status" class="text-sm s-text-primary break-words"></p>
+                                <details id="tichube-batch-details" hidden>
+                                    <summary class="cursor-pointer py-2 text-sm font-bold s-text-primary">누락·실패 상세</summary>
+                                    <ul id="tichube-batch-errors" class="mt-1 space-y-2 text-sm s-text-secondary break-words"></ul>
+                                </details>
+                                <button id="tichube-batch-action" type="button"
+                                        class="w-full min-h-[44px] rounded-lg border px-3 text-sm font-bold s-text-primary disabled:opacity-50">
+                                    멈추기
+                                </button>
+                            </div>
                             <label class="flex min-h-[44px] items-center gap-2 text-sm font-bold s-text-primary">
                                 <input id="tichube-auto-save" type="checkbox" class="h-5 w-5 accent-emerald-600" disabled>
                                 경기 종료 후 자동 저장

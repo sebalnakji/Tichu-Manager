@@ -14,19 +14,24 @@
     const linkedList = document.getElementById("tichube-links");
     const linkedEmpty = document.getElementById("tichube-links-empty");
     const batchButton = document.getElementById("tichube-batch-button");
+    const batchResult = document.getElementById("tichube-batch-result");
     const batchStatus = document.getElementById("tichube-batch-status");
+    const batchDetails = document.getElementById("tichube-batch-details");
     const batchErrors = document.getElementById("tichube-batch-errors");
+    const batchAction = document.getElementById("tichube-batch-action");
     const autoToggle = document.getElementById("tichube-auto-save");
     const autoStatus = document.getElementById("tichube-auto-status");
     const backgroundSave = new URLSearchParams(location.search).get("autoReplay") === "1";
     const playersById = new Map();
     let pending;
+    let batchRun;
 
-    async function managerRequest(path, method = "GET", data) {
+    async function managerRequest(path, method = "GET", data, signal) {
         const response = await fetch("/api/admin/tichube" + path, {
             method,
             headers: {"Authorization": AuthManager.getAdminCode(), "Content-Type": "application/json"},
-            body: data === undefined ? undefined : JSON.stringify(data)
+            body: data === undefined ? undefined : JSON.stringify(data),
+            signal
         });
         const body = await response.json().catch(() => null);
         if (!response.ok) {
@@ -141,15 +146,20 @@
         return match[1];
     }
 
-    function extensionRequest(command, data = {}) {
+    function extensionRequest(command, data = {}, signal) {
         return new Promise((resolve, reject) => {
+            signal?.throwIfAborted();
             const requestId = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
             function finish(error, data) {
                 clearTimeout(extensionTimer);
                 clearTimeout(replayTimer);
                 window.removeEventListener("message", receive);
+                signal?.removeEventListener("abort", stop);
                 if (error) reject(new Error(error));
                 else resolve(data);
+            }
+            function stop() {
+                finish("일괄 가져오기를 멈췄습니다.");
             }
             function receive(event) {
                 if (event.source !== window || event.origin !== location.origin ||
@@ -165,12 +175,13 @@
             const extensionTimer = setTimeout(() => finish("티츄 매니저 확장을 최신 버전으로 설치하거나 다시 로드한 뒤 설정 화면을 새로고침해 주세요."), 1800);
             const replayTimer = setTimeout(() => finish("리플레이를 읽는 시간이 초과되었습니다. 다시 시도해 주세요."), 30_000);
             window.addEventListener("message", receive);
+            signal?.addEventListener("abort", stop, {once: true});
             window.postMessage({type: "tichu-manager:" + command, requestId, ...data}, location.origin);
         });
     }
 
-    async function readReplay(id) {
-        const {replay} = await extensionRequest("read-replay", {id});
+    async function readReplay(id, signal) {
+        const {replay} = await extensionRequest("read-replay", {id}, signal);
         if (replay?.replay_id !== id) throw new Error("요청한 리플레이를 확인할 수 없습니다.");
         return replay;
     }
@@ -231,41 +242,77 @@
         }, 0);
     });
 
+    function clearBatchDetails() {
+        batchDetails.open = false;
+        batchDetails.hidden = true;
+        batchErrors.replaceChildren();
+    }
+
+    batchAction.addEventListener("click", () => {
+        clearBatchDetails();
+        if (batchRun) {
+            batchAction.disabled = true;
+            batchStatus.textContent = "일괄 가져오기를 멈추는 중입니다.";
+            batchRun.abort();
+            return;
+        }
+        batchResult.hidden = true;
+        batchStatus.textContent = "";
+        batchButton.focus();
+    });
+
     batchButton.addEventListener("click", async () => {
         if (importButton.disabled || batchButton.disabled) return;
+        batchRun = new AbortController();
+        const {signal} = batchRun;
         batchButton.disabled = true;
         importButton.disabled = true;
-        batchErrors.replaceChildren();
+        clearBatchDetails();
+        batchAction.textContent = "멈추기";
+        batchResult.hidden = false;
         batchStatus.textContent = "티츄비 리플레이 목록을 읽고 있습니다.";
         try {
-            const {entries} = await extensionRequest("list-replays");
+            const {entries} = await extensionRequest("list-replays", {}, signal);
             if (!entries?.length) {
                 batchStatus.textContent = "가져올 수 있는 완료 팀전 리플레이가 없습니다.";
                 return;
             }
             const counts = {saved: 0, archived: 0, duplicate: 0, unmatched: 0, failed: 0};
             for (const [index, entry] of entries.entries()) {
+                signal.throwIfAborted();
                 batchStatus.textContent = (index + 1) + " / " + entries.length + "판 확인 중";
                 try {
-                    const existing = await managerRequest("/replays/" + entry.id);
-                    const outcome = alreadyHandled(existing) ? existing :
-                        await managerRequest("/replays", "POST", await readReplay(entry.id));
+                    const existing = await managerRequest("/replays/" + entry.id, "GET", undefined, signal);
+                    let outcome = existing;
+                    if (!alreadyHandled(existing)) {
+                        const replay = await readReplay(entry.id, signal);
+                        signal.throwIfAborted();
+                        // 이미 보낸 저장 요청의 결과는 확인한 뒤 중단한다.
+                        outcome = await managerRequest("/replays", "POST", replay);
+                    }
                     if (outcome.saved) counts.saved++;
                     else if (outcome.replay_saved) counts.archived++;
                     else counts.duplicate++;
                 } catch (error) {
-                    if (error.status === 401 || error.status === 403) throw error;
+                    if (signal.aborted || error.status === 401 || error.status === 403) throw error;
                     counts[error.unmatched ? "unmatched" : "failed"]++;
                     const line = document.createElement("li");
                     line.textContent = "리플레이 " + entry.id + " · " + error.message;
                     batchErrors.append(line);
+                    batchDetails.hidden = false;
                 }
             }
+            signal.throwIfAborted();
             batchStatus.textContent = "저장 " + counts.saved + "판 · 재생 추가 " + counts.archived +
                 "판 · 기존 " + counts.duplicate + "판 · 연결 누락 " + counts.unmatched + "판 · 실패 " + counts.failed + "판";
         } catch (error) {
-            batchStatus.textContent = error.message;
+            batchStatus.textContent = signal.aborted
+                ? "일괄 가져오기를 멈췄습니다. 저장된 경기는 유지됩니다."
+                : error.message;
         } finally {
+            batchRun = undefined;
+            batchAction.textContent = "완료";
+            batchAction.disabled = false;
             batchButton.disabled = false;
             importButton.disabled = false;
         }
