@@ -8,7 +8,8 @@ from sqlalchemy.exc import IntegrityError
 from core.database import get_db
 from core.properties import settings
 from dto.tichube import ReplayMatch
-from models.models import Match, MatchStats, TichubeImport
+from models.models import Match, MatchStats, TichubeImport, TichubeReplayArchive
+from routers.matches import get_match_detail
 from routers.tichube import router
 from services import match_trash_service, tichube_service
 
@@ -50,6 +51,17 @@ def replay_request():
     }
 
 
+def replay_frames():
+    return [{
+        "at_ms": 0, "round": 4, "phase": "PLAY", "score_a": 220, "score_b": 280, "turn": 0,
+        "seats": [{"hand": ["별 A"]}, {"hand": ["구름 K"]}, {"hand": ["하트 9"]}, {"hand": ["번개 3"]}],
+        "plays": [{"by": 1, "cards": ["용"]}],
+    }, {
+        "at_ms": 9000, "round": 11, "phase": "END", "score_a": 180, "score_b": 1020,
+        "seats": [{"hand": []}, {"hand": []}, {"hand": []}, {"hand": ["개"]}],
+    }]
+
+
 def get_client(db):
     app = FastAPI()
     app.include_router(router)
@@ -78,7 +90,7 @@ def test_import_complete_replay_and_skip_duplicate(db, player_ids):
         assert response.status_code == 200, response.text
         result = response.json()
         assert result["saved"] is True
-        duplicate = {"saved": False, "match_id": result["match_id"]}
+        duplicate = {"saved": False, "match_id": result["match_id"], "has_replay": False}
         assert client.post(endpoint, json=replay).json() == duplicate
         assert client.get(endpoint + "/561234").json() == duplicate
 
@@ -111,12 +123,12 @@ def test_reject_invalid_scores_and_conflicting_account_mappings(db, player_ids):
 
 
 def test_duplicate_constraint_rolls_back_losing_write_and_survives_match_removal(db, player_ids):
-    replay = ReplayMatch.model_validate(replay_request())
+    replay = ReplayMatch.model_validate({**replay_request(), "frames": replay_frames()})
     player_map = {player.account_id: player_id for player, player_id in zip(replay.players, player_ids)}
     first = tichube_service.build_match(replay, player_map)
-    tichube_service.save_match(replay.replay_id, first, db)
+    tichube_service.save_match(replay, first, db)
     with pytest.raises(IntegrityError):
-        tichube_service.save_match(replay.replay_id, tichube_service.build_match(replay, player_map), db)
+        tichube_service.save_match(replay, tichube_service.build_match(replay, player_map), db)
     db.rollback()
     assert db.query(Match).count() == 1
 
@@ -124,8 +136,58 @@ def test_duplicate_constraint_rolls_back_losing_write_and_survives_match_removal
     match_trash_service.delete_trash_rows_without_match(db)
     db.commit()
     assert db.get(TichubeImport, replay.replay_id).match_id is None
+    assert db.query(TichubeReplayArchive).count() == 0
     with get_client(db) as client:
         client.headers["Authorization"] = settings.ADMIN_CODE
         assert client.get(f"/api/admin/tichube/replays/{replay.replay_id}").json() == {
-            "saved": False, "match_id": None
+            "saved": False, "match_id": None, "has_replay": False
         }
+
+
+def test_partial_replay_preserves_scores_and_archives_recorded_hands(db, player_ids):
+    replay = replay_request()
+    for row in replay["rounds"][:3]:
+        row.update(first=None, second=None, calls=[])
+    replay["frames"] = replay_frames()
+    replay["frames"][0]["unrelated_chat_payload"] = "should not be stored"
+
+    with get_client(db) as client:
+        client.headers["Authorization"] = settings.ADMIN_CODE
+        connect_players(client, player_ids)
+        response = client.post("/api/admin/tichube/replays", json=replay)
+        assert response.status_code == 200, response.text
+        assert response.json()["has_replay"]
+        match_id = response.json()["match_id"]
+        path = f"/api/admin/tichube/archives/{match_id}"
+        archived = client.get(path)
+        assert archived.headers["cache-control"] == "private, no-store"
+        first = archived.json()["frames"][0]
+        assert first["round"] == 4
+        assert [seat["hand"] for seat in first["seats"]] == [["별 A"], ["구름 K"], ["하트 9"], ["번개 3"]]
+        assert first["plays"] == [{"by": 1, "cards": ["용"]}]
+        assert "unrelated_chat_payload" not in first
+        del client.headers["Authorization"]
+        assert client.get(path).status_code == 401
+
+    match = db.get(Match, match_id)
+    assert (match.score_a, match.score_b) == (180, 1020)
+    assert all(row["direct"] and not row["events"] for row in match.rounds[:3])
+    assert all(row.round_number >= 4 for row in db.query(MatchStats).all())
+    assert get_match_detail(match_id, db).has_saved_replay
+
+
+def test_archive_can_be_added_to_existing_match_without_adding_stats(db, player_ids):
+    replay = replay_request()
+    endpoint = "/api/admin/tichube/replays"
+    with get_client(db) as client:
+        client.headers["Authorization"] = settings.ADMIN_CODE
+        connect_players(client, player_ids)
+        original = client.post(endpoint, json=replay).json()
+        replay["frames"] = replay_frames()
+        saved = client.post(endpoint, json=replay)
+        assert saved.status_code == 200, saved.text
+        assert saved.json() == {
+            "saved": False, "match_id": original["match_id"], "has_replay": True, "replay_saved": True
+        }
+    assert db.query(Match).count() == db.query(TichubeReplayArchive).count() == 1
+    assert db.query(MatchStats).count() == 11

@@ -170,3 +170,12 @@ class TichubeImport(Base):
 
     replay_id = Column(String(20), primary_key=True)
     match_id = Column(Integer, ForeignKey("tichu_matches.id", ondelete="SET NULL"), unique=True)
+
+
+class TichubeReplayArchive(Base):
+    """매니저에서 다시 재생할 수 있는 참가자와 공개 경기 상태."""
+
+    __tablename__ = "tichube_replay_archives"
+
+    match_id = Column(Integer, ForeignKey("tichu_matches.id", ondelete="CASCADE"), primary_key=True)
+    data = Column(JSON, nullable=False)

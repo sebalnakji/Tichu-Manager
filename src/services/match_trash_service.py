@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from core import season as season_rules
 from core.logging_config import get_logger
-from models.models import DeletedMatch, Match, MatchStats, Player, TichubeImport
+from models.models import DeletedMatch, Match, MatchStats, Player, TichubeImport, TichubeReplayArchive
 
 logger = get_logger(__name__)
 
@@ -75,6 +75,7 @@ def purge_expired(db: Session) -> int:
         TichubeImport.match_id.in_(match_ids),
         ~TichubeImport.match_id.in_(db.query(Match.id)),
     ).update({TichubeImport.match_id: None}, synchronize_session=False)
+    delete_replay_archives_without_match(db)
     db.query(DeletedMatch).filter(DeletedMatch.match_id.in_(match_ids)).delete(synchronize_session=False)
     db.commit()
     logger.info(f"휴지통 영구 삭제 {len(match_ids)}건: {match_ids}")
@@ -111,3 +112,10 @@ def delete_trash_rows_without_match(db: Session) -> None:
     db.query(TichubeImport).filter(
         ~TichubeImport.match_id.in_(db.query(Match.id))
     ).update({TichubeImport.match_id: None}, synchronize_session=False)
+    delete_replay_archives_without_match(db)
+
+
+def delete_replay_archives_without_match(db: Session) -> None:
+    db.query(TichubeReplayArchive).filter(
+        ~TichubeReplayArchive.match_id.in_(db.query(Match.id))
+    ).delete(synchronize_session=False)

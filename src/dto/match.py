@@ -55,6 +55,7 @@ class PlayerInfo(BaseModel):
 class MatchDetailResponse(BaseModel):
     """매치 상세 정보 (점수판용)"""
     id: int
+    has_saved_replay: bool = False
     play_date: str
     status: str
 

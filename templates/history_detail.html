@@ -201,7 +201,10 @@
             const match = await response.json();
             document.getElementById('detail-title').textContent = formatDay(match.play_date);
             body.className = '';
-            body.innerHTML = renderScoreCard(match) + renderRounds(match);
+            const replay = match.has_saved_replay
+                ? '<a href="/history/' + MATCH_ID + '/replay" class="sb-direct-btn block mb-4 text-center font-bold py-3">저장된 리플레이 보기</a>'
+                : '';
+            body.innerHTML = renderScoreCard(match) + replay + renderRounds(match);
         } catch (e) {
             body.className = 'text-center py-20';
             body.innerHTML = `<p class="error-state">${esc(e.message)}</p>`;
@@ -269,7 +272,9 @@
                 totalB += round.team_b_total;
                 const leadA = totalA > totalB;
                 const leadB = totalB > totalA;
-                const badges = eventBadges(round, players);
+                const badges = eventBadges(round, players) || (round.direct
+                    ? '<span class="text-xs font-bold round-label">점수만 기록</span>'
+                    : '');
                 return `
                     <div class="round-card">
                         <div>

@@ -13,6 +13,12 @@
     const mappingStatus = document.getElementById("tichube-mapping-status");
     const linkedList = document.getElementById("tichube-links");
     const linkedEmpty = document.getElementById("tichube-links-empty");
+    const batchButton = document.getElementById("tichube-batch-button");
+    const batchStatus = document.getElementById("tichube-batch-status");
+    const batchErrors = document.getElementById("tichube-batch-errors");
+    const autoToggle = document.getElementById("tichube-auto-save");
+    const autoStatus = document.getElementById("tichube-auto-status");
+    const backgroundSave = new URLSearchParams(location.search).get("autoReplay") === "1";
     const playersById = new Map();
     let pending;
 
@@ -24,11 +30,15 @@
         });
         const body = await response.json().catch(() => null);
         if (!response.ok) {
+            let message = typeof body?.detail === "string" ? body.detail : "가져오기 요청을 처리할 수 없습니다.";
             if (body?.detail?.players) {
                 const players = body.detail.players.map(player => player.name + " (" + player.account_id + ")");
-                throw new Error(body.detail.message + " " + players.join(", "));
+                message = "등록되지 않은 티츄비 아이디입니다. " + players.join(", ") + " · 선수 연결 후 다시 시도해 주세요.";
             }
-            throw new Error(typeof body?.detail === "string" ? body.detail : "가져오기 요청을 처리할 수 없습니다.");
+            const error = new Error(message);
+            error.status = response.status;
+            error.unmatched = Boolean(body?.detail?.players);
+            throw error;
         }
         return body;
     }
@@ -93,7 +103,9 @@
     }
 
     panel.addEventListener("toggle", () => {
-        if (panel.open && !playersById.size) loadPlayers();
+        if (!panel.open) return;
+        if (!playersById.size) loadPlayers();
+        loadAutoSetting();
     });
 
     playerSelect.addEventListener("change", showSelectedAccount);
@@ -129,7 +141,7 @@
         return match[1];
     }
 
-    function readReplay(id) {
+    function extensionRequest(command, data = {}) {
         return new Promise((resolve, reject) => {
             const requestId = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
             function finish(error, data) {
@@ -146,19 +158,31 @@
                     clearTimeout(extensionTimer);
                 } else if (event.data.type === "tichu-manager:replay-result") {
                     const result = event.data.result;
-                    if (result?.replay?.replay_id === id) finish(null, result.replay);
+                    if (result && !result.error) finish(null, result);
                     else finish(result?.error || "리플레이 정보를 확인할 수 없습니다.");
                 }
             }
-            const extensionTimer = setTimeout(() => finish("티츄 매니저 가져오기 확장을 설치하고 설정 화면을 새로고침해 주세요."), 1800);
+            const extensionTimer = setTimeout(() => finish("티츄 매니저 확장을 최신 버전으로 설치하거나 다시 로드한 뒤 설정 화면을 새로고침해 주세요."), 1800);
             const replayTimer = setTimeout(() => finish("리플레이를 읽는 시간이 초과되었습니다. 다시 시도해 주세요."), 30_000);
             window.addEventListener("message", receive);
-            window.postMessage({type: "tichu-manager:read-replay", requestId, id}, location.origin);
+            window.postMessage({type: "tichu-manager:" + command, requestId, ...data}, location.origin);
         });
     }
 
-    function showSaved({saved, match_id: matchId}) {
-        importStatus.textContent = saved ? "경기 기록을 저장했습니다. " : "이미 가져온 리플레이입니다. ";
+    async function readReplay(id) {
+        const {replay} = await extensionRequest("read-replay", {id});
+        if (replay?.replay_id !== id) throw new Error("요청한 리플레이를 확인할 수 없습니다.");
+        return replay;
+    }
+
+    function alreadyHandled(record) {
+        return record && (record.has_replay || record.match_id === null);
+    }
+
+    function showSaved({saved, match_id: matchId, replay_saved: replaySaved}) {
+        importStatus.textContent = replaySaved
+            ? "기존 경기에 재생 데이터를 저장했습니다. "
+            : saved ? "경기 기록을 저장했습니다. " : "이미 가져온 리플레이입니다. ";
         if (matchId !== null) {
             const link = document.createElement("a");
             link.className = "underline";
@@ -181,7 +205,7 @@
             }
             importStatus.textContent = "리플레이를 확인하고 있습니다.";
             const existing = await managerRequest("/replays/" + id);
-            if (existing) {
+            if (alreadyHandled(existing)) {
                 showSaved(existing);
                 return;
             }
@@ -205,5 +229,94 @@
                 // 입력이 끝나면 가져오기 버튼으로 제출할 수 있다.
             }
         }, 0);
+    });
+
+    batchButton.addEventListener("click", async () => {
+        if (importButton.disabled || batchButton.disabled) return;
+        batchButton.disabled = true;
+        importButton.disabled = true;
+        batchErrors.replaceChildren();
+        batchStatus.textContent = "티츄비 리플레이 목록을 읽고 있습니다.";
+        try {
+            const {entries} = await extensionRequest("list-replays");
+            if (!entries?.length) {
+                batchStatus.textContent = "가져올 수 있는 완료 팀전 리플레이가 없습니다.";
+                return;
+            }
+            const counts = {saved: 0, archived: 0, duplicate: 0, unmatched: 0, failed: 0};
+            for (const [index, entry] of entries.entries()) {
+                batchStatus.textContent = (index + 1) + " / " + entries.length + "판 확인 중";
+                try {
+                    const existing = await managerRequest("/replays/" + entry.id);
+                    const outcome = alreadyHandled(existing) ? existing :
+                        await managerRequest("/replays", "POST", await readReplay(entry.id));
+                    if (outcome.saved) counts.saved++;
+                    else if (outcome.replay_saved) counts.archived++;
+                    else counts.duplicate++;
+                } catch (error) {
+                    if (error.status === 401 || error.status === 403) throw error;
+                    counts[error.unmatched ? "unmatched" : "failed"]++;
+                    const line = document.createElement("li");
+                    line.textContent = "리플레이 " + entry.id + " · " + error.message;
+                    batchErrors.append(line);
+                }
+            }
+            batchStatus.textContent = "저장 " + counts.saved + "판 · 재생 추가 " + counts.archived +
+                "판 · 기존 " + counts.duplicate + "판 · 연결 누락 " + counts.unmatched + "판 · 실패 " + counts.failed + "판";
+        } catch (error) {
+            batchStatus.textContent = error.message;
+        } finally {
+            batchButton.disabled = false;
+            importButton.disabled = false;
+        }
+    });
+
+    function showAutoSetting(result) {
+        autoToggle.checked = result.enabled;
+        autoToggle.disabled = false;
+        const last = result.last_result;
+        if (last?.error) autoStatus.textContent = last.error;
+        else if (last?.saved || last?.replay_saved) autoStatus.textContent = "최근 리플레이 " + last.id + " 저장 완료";
+        else if (last?.match_id) autoStatus.textContent = "최근 리플레이 " + last.id + "은 이미 저장돼 있습니다.";
+        else autoStatus.textContent = result.enabled ? "이 브라우저에서 경기 종료 후 자동으로 저장합니다." : "";
+    }
+
+    async function loadAutoSetting() {
+        try {
+            showAutoSetting(await extensionRequest("get-replay-auto"));
+        } catch (error) {
+            autoStatus.textContent = error.message;
+            autoToggle.disabled = true;
+        }
+    }
+
+    autoToggle.addEventListener("change", async () => {
+        autoToggle.disabled = true;
+        try {
+            showAutoSetting(await extensionRequest("set-replay-auto", {enabled: autoToggle.checked}));
+        } catch (error) {
+            autoToggle.checked = !autoToggle.checked;
+            autoToggle.disabled = false;
+            autoStatus.textContent = error.message;
+        }
+    });
+
+    window.addEventListener("message", async event => {
+        if (event.source !== window || event.origin !== location.origin) return;
+        if (event.data?.type === "tichu-manager:auto-status-changed" && panel.open && !backgroundSave) {
+            loadAutoSetting();
+        }
+        if (event.data?.type !== "tichu-manager:auto-save" || !backgroundSave) return;
+        const {replay, requestId} = event.data;
+        let result;
+        try {
+            if (!AuthManager.isAuthenticated() || !AuthManager.getAdminCode()) {
+                throw new Error("자동 저장을 사용하려면 같은 브라우저에서 매니저에 관리자로 로그인해 주세요.");
+            }
+            result = await managerRequest("/replays", "POST", replay);
+        } catch (error) {
+            result = {error: error.message};
+        }
+        window.postMessage({type: "tichu-manager:auto-save-result", requestId, result}, location.origin);
     });
 })();

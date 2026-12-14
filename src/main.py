@@ -173,6 +173,14 @@ async def history_detail(request: Request, match_id: int):
     )
 
 
+@app.get("/history/{match_id}/replay", response_class=HTMLResponse)
+async def history_replay(request: Request, match_id: int):
+    return templates.TemplateResponse(
+        "history_replay.html",
+        {"request": request, "match_id": match_id, "title": "저장된 리플레이"}
+    )
+
+
 @app.get("/players/{player_id}", response_class=HTMLResponse)
 async def player_dashboard(request: Request, player_id: int):
     """

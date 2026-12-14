@@ -238,6 +238,19 @@
                             </button>
                             <p id="tichube-import-status" role="status" class="text-sm s-text-primary break-words"></p>
                         </form>
+                        <div class="mt-4 space-y-2">
+                            <button id="tichube-batch-button" type="button"
+                                    class="w-full rounded-xl border py-2.5 font-bold s-text-primary disabled:opacity-50">
+                                리플레이 일괄 가져오기
+                            </button>
+                            <p id="tichube-batch-status" role="status" class="text-sm s-text-primary break-words"></p>
+                            <ul id="tichube-batch-errors" class="space-y-1 text-sm s-text-secondary break-words"></ul>
+                            <label class="flex min-h-[44px] items-center gap-2 text-sm font-bold s-text-primary">
+                                <input id="tichube-auto-save" type="checkbox" class="h-5 w-5 accent-emerald-600" disabled>
+                                경기 종료 후 자동 저장
+                            </label>
+                            <p id="tichube-auto-status" role="status" class="text-sm s-text-secondary break-words"></p>
+                        </div>
                         <form id="tichube-mapping-form" class="mt-5 pt-4 border-t space-y-2">
                             <div class="grid gap-2 sm:grid-cols-2">
                                 <label class="block text-sm font-bold s-text-primary">매니저 선수
@@ -533,7 +546,7 @@
         document.getElementById('auth-required-section').classList.add('hidden');
         document.getElementById('user-settings-section').classList.add('hidden');
         document.getElementById('admin-settings-section').classList.remove('hidden');
-        switchAdminTab('users');
+        switchAdminTab(new URLSearchParams(location.search).get('autoReplay') === '1' ? 'data' : 'users');
     }
 
     function switchAdminTab(tab) {

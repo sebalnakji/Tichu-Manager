@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from core.season import KST
 from dto.tichube import ReplayMatch, ReplayPlayer
-from models.models import Match, Player, TichubeImport, TichubePlayer
+from models.models import Match, Player, TichubeImport, TichubePlayer, TichubeReplayArchive
 from services.score_service import ScoreService
 
 
@@ -48,10 +48,24 @@ def build_match(replay: ReplayMatch, player_ids: dict[str, int]) -> Match:
     for expected, row in enumerate(replay.rounds, 1):
         if row.number != expected:
             raise ValueError(f"{expected}라운드가 빠졌거나 순서가 다릅니다.")
-        if row.first == row.second or row.first not in teams or row.second not in teams:
-            raise ValueError(f"{expected}라운드의 1·2위 정보가 올바르지 않습니다.")
         if ScoreService.is_finished(total_a, total_b):
             raise ValueError("종료 조건을 충족한 뒤에도 라운드가 남아 있습니다.")
+
+        total_a += row.score_a
+        total_b += row.score_b
+        if row.first is None and row.second is None:
+            if row.calls:
+                raise ValueError(f"{expected}라운드는 확인된 팀 점수만 저장할 수 있습니다.")
+            rounds.append({
+                "round": expected,
+                "team_a_base": row.score_a,
+                "team_b_base": row.score_b,
+                "events": [],
+                "direct": True,
+            })
+            continue
+        if row.first == row.second or row.first not in teams or row.second not in teams:
+            raise ValueError(f"{expected}라운드의 1·2위 정보가 올바르지 않습니다.")
 
         events = []
         for call in row.calls:
@@ -76,8 +90,6 @@ def build_match(replay: ReplayMatch, player_ids: dict[str, int]) -> Match:
         if (scored["team_a_total"], scored["team_b_total"]) != (row.score_a, row.score_b):
             raise ValueError(f"{expected}라운드의 점수가 계산 결과와 다릅니다.")
         rounds.append({"round": expected, "team_a_base": base_a, "team_b_base": base_b, "events": events})
-        total_a += row.score_a
-        total_b += row.score_b
 
     if (total_a, total_b) != (replay.final_a, replay.final_b):
         raise ValueError("라운드 점수 합계와 리플레이 최종 점수가 다릅니다.")
@@ -95,11 +107,25 @@ def build_match(replay: ReplayMatch, player_ids: dict[str, int]) -> Match:
     )
 
 
-def save_match(replay_id: str, match: Match, db: Session) -> None:
+def add_replay_archive(replay: ReplayMatch, match: Match, db: Session) -> None:
+    last = replay.frames[-1]
+    if any(left.at_ms > right.at_ms for left, right in zip(replay.frames, replay.frames[1:])):
+        raise ValueError("리플레이 프레임의 시간 순서가 올바르지 않습니다.")
+    if last.phase != "END" or (last.score_a, last.score_b) != (replay.final_a, replay.final_b):
+        raise ValueError("리플레이 재생 기록의 최종 점수가 경기 결과와 다릅니다.")
+    db.add(TichubeReplayArchive(match_id=match.id, data={
+        "players": [{"name": player.name, "team": player.team} for player in replay.players],
+        "frames": [frame.model_dump() for frame in replay.frames],
+    }))
+
+
+def save_match(replay: ReplayMatch, match: Match, db: Session) -> None:
     db.add(match)
     db.flush()
-    db.add(TichubeImport(replay_id=replay_id, match_id=match.id))
+    db.add(TichubeImport(replay_id=replay.replay_id, match_id=match.id))
     db.flush()
+    if replay.frames:
+        add_replay_archive(replay, match, db)
     for row in match.rounds:
         ScoreService.save_round_stats(match.id, row["round"], row["events"], db)
     db.commit()

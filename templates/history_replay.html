@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+
+{% block title %}저장된 리플레이 - Tichu Manager{% endblock %}
+
+{% block content %}
+<style>
+    .replay-page {
+        --replay-bg: #f9fafb;
+        --replay-panel: #ffffff;
+        --replay-panel-sub: #f3f4f6;
+        --replay-border: #d1d5db;
+        --replay-text: #111827;
+        --replay-muted: #4b5563;
+        --replay-accent: #047857;
+        background: var(--replay-bg);
+        color: var(--replay-text);
+    }
+    [data-theme="dark"] .replay-page {
+        color-scheme: dark;
+        --replay-bg: #0f0f1a;
+        --replay-panel: #1a1a2e;
+        --replay-panel-sub: #24243a;
+        --replay-border: #48485c;
+        --replay-text: #f9fafb;
+        --replay-muted: #cbd5e1;
+        --replay-accent: #34d399;
+    }
+    .replay-panel { background: var(--replay-panel); border: 1px solid var(--replay-border); }
+    .replay-muted { color: var(--replay-muted); }
+    .replay-button, .replay-card {
+        color: var(--replay-text);
+        background: var(--replay-panel-sub);
+        border: 1px solid var(--replay-border);
+    }
+    .replay-button:disabled { opacity: .5; }
+    .replay-button { min-height: 44px; }
+    .replay-controls { position: sticky; top: .5rem; z-index: 1; }
+    .replay-seat[data-turn="true"] { border-color: var(--replay-accent); }
+    .replay-card { display: inline-block; border-radius: .35rem; padding: .2rem .42rem; font-weight: 700; }
+    #replay-position { accent-color: var(--replay-accent); }
+</style>
+<div class="replay-page fixed inset-0 overflow-y-auto">
+    <div class="max-w-2xl mx-auto px-4 py-6 space-y-4">
+        <header>
+            <a href="/history/{{ match_id }}" class="text-sm replay-muted">← 경기 기록</a>
+            <h1 class="mt-2 text-2xl font-black">저장된 리플레이</h1>
+        </header>
+
+        <div id="replay-status" role="status" class="replay-muted">리플레이를 불러오는 중입니다.</div>
+        <button id="replay-sign-in" type="button" hidden class="replay-button rounded-lg px-4 py-2 font-bold">관리자 코드 입력</button>
+
+        <div id="replay-content" hidden>
+            <p id="replay-start" class="mb-3 text-sm replay-muted" hidden></p>
+            <section aria-label="재생 제어" class="replay-controls replay-panel rounded-2xl p-3 mb-3">
+                <div class="flex justify-between gap-3 text-sm">
+                    <label for="replay-position" class="font-bold">재생 위치</label>
+                    <span id="replay-time" class="tabular-nums"></span>
+                </div>
+                <input type="range" id="replay-position" min="0" value="0" class="w-full h-6 my-1">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="replay-prev" class="replay-button rounded-lg px-3 py-2" type="button">이전</button>
+                    <button id="replay-play" class="replay-button rounded-lg px-4 py-2 font-bold" type="button">재생</button>
+                    <button id="replay-next" class="replay-button rounded-lg px-3 py-2" type="button">다음</button>
+                    <label class="ml-auto text-sm">속도
+                        <select id="replay-speed" class="replay-button rounded-lg px-2 py-2">
+                            <option value="1">1×</option>
+                            <option value="2">2×</option>
+                            <option value="5">5×</option>
+                        </select>
+                    </label>
+                </div>
+            </section>
+            <section aria-label="경기 진행" class="replay-panel rounded-2xl p-4 mb-3">
+                <div class="flex justify-between gap-3">
+                    <p id="replay-phase" class="font-black"></p>
+                    <p id="replay-score" class="font-bold text-right"></p>
+                </div>
+                <p id="replay-note" class="text-sm replay-muted mt-1" hidden></p>
+                <div id="replay-moves" class="space-y-2 mt-3"></div>
+            </section>
+
+            <section aria-label="참가자 손패" id="replay-hands" class="grid sm:grid-cols-2 gap-3"></section>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    (() => {
+        const matchId = {{ match_id }};
+        const get = name => document.getElementById('replay-' + name);
+        const status = get('status');
+        const signIn = get('sign-in');
+        const position = get('position');
+        const toggle = get('play');
+        const phases = {LATI: '라지 티츄', EXCHANGE: '카드 교환', PLAY: '카드 내기', DRAGON: '용 카드 처리', END: '경기 종료'};
+        const teams = {A: 'A팀', B: 'B팀'};
+        let players, frames, index = 0, timer;
+        const hands = [];
+
+        function element(tag, classes, text) {
+            const node = document.createElement(tag);
+            node.className = classes;
+            if (text !== undefined) node.textContent = text;
+            return node;
+        }
+
+        function cardList(cards) {
+            const list = element('div', 'flex flex-wrap gap-1');
+            for (const card of cards) list.append(element('span', 'replay-card text-sm', card));
+            return list;
+        }
+
+        function makeHand(player) {
+            const panel = element('article', 'replay-panel replay-seat rounded-xl p-3');
+            const name = element('h2', 'font-black', player.name + ' · ' + teams[player.team]);
+            const info = element('p', 'replay-muted text-sm my-1');
+            const cards = element('div', 'mt-2');
+            panel.append(name, info, cards);
+            get('hands').append(panel);
+            hands.push({panel, info, cards});
+        }
+
+        function move(label, cards = []) {
+            const row = element('div', 'flex flex-wrap items-center gap-2');
+            row.append(element('span', 'font-bold text-sm', label), cardList(cards));
+            return row;
+        }
+
+        function time(ms) {
+            const seconds = Math.floor(ms / 1000);
+            return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+        }
+
+        function showFrame(nextIndex) {
+            index = Math.max(0, Math.min(nextIndex, frames.length - 1));
+            const frame = frames[index];
+            position.value = index;
+            get('time').textContent = time(frame.at_ms) + ' / ' + time(frames.at(-1).at_ms);
+            get('phase').textContent = frame.phase === 'END' ? phases.END :
+                frame.round + '라운드 · ' + (phases[frame.phase] ?? '진행');
+            get('score').textContent = 'A팀 ' + (frame.score_a ?? '—') + ' · B팀 ' + (frame.score_b ?? '—');
+            const notes = [];
+            if (frame.wish !== null) notes.push('참새 요청 ' + ({11: 'J', 12: 'Q', 13: 'K', 14: 'A'}[frame.wish] ?? frame.wish));
+            if (frame.dragon !== null) notes.push(players[frame.dragon].name + '님이 용 카드를 넘길 차례');
+            get('note').textContent = notes.join(' · ');
+            get('note').hidden = !notes.length;
+
+            const moves = [
+                ...frame.exchanges.map(event => move(
+                    players[event.sender].name + ' → ' + players[event.receiver].name,
+                    event.card ? [event.card] : []
+                )),
+                ...frame.plays.map(play => move(players[play.by].name + ' 낸 카드', play.cards)),
+                ...frame.captures.map(event => move(players[event.by].name + ' 획득', event.cards)),
+            ];
+            get('moves').replaceChildren(...moves);
+            frame.seats.forEach((seat, i) => {
+                const {panel, info, cards} = hands[i];
+                const active = frame.turn === i && frame.phase === 'PLAY';
+                panel.dataset.turn = active;
+                info.textContent = [
+                    active ? '차례' : '', seat.passed ? '패스' : '',
+                    seat.rank === null ? '' : seat.rank + '위',
+                    seat.call === 'grand' ? '라지 티츄' : seat.call === 'tichu' ? '스몰 티츄' : '',
+                ].filter(Boolean).join(' · ');
+                cards.replaceChildren(seat.hand?.length
+                    ? cardList(seat.hand)
+                    : element('span', 'replay-muted text-sm', seat.hand ? '남은 카드 없음' : '손패 기록 없음'));
+            });
+            get('prev').disabled = index === 0;
+            get('next').disabled = index === frames.length - 1;
+        }
+
+        function pause() {
+            clearTimeout(timer);
+            timer = undefined;
+            toggle.textContent = '재생';
+        }
+
+        function advance() {
+            if (index >= frames.length - 1) { pause(); return; }
+            const delay = (frames[index + 1].at_ms - frames[index].at_ms) / Number(get('speed').value);
+            timer = setTimeout(() => {
+                showFrame(index + 1);
+                advance();
+            }, Math.max(delay, 20));
+        }
+
+        toggle.addEventListener('click', () => {
+            if (timer !== undefined) { pause(); return; }
+            if (index === frames.length - 1) showFrame(0);
+            toggle.textContent = '일시정지';
+            advance();
+        });
+        position.addEventListener('input', () => { pause(); showFrame(Number(position.value)); });
+        get('prev').addEventListener('click', () => { pause(); showFrame(index - 1); });
+        get('next').addEventListener('click', () => { pause(); showFrame(index + 1); });
+
+        async function load() {
+            const code = AuthManager.getAdminCode();
+            if (!code) {
+                status.textContent = '관리자 코드로 로그인하면 저장된 리플레이를 볼 수 있습니다.';
+                signIn.hidden = false;
+                return;
+            }
+            signIn.hidden = true;
+            try {
+                const response = await fetch('/api/admin/tichube/archives/' + matchId, {headers: {Authorization: code}});
+                if (response.status === 401 || response.status === 403) {
+                    signIn.hidden = false;
+                    throw new Error('관리자 코드를 다시 입력해 주세요.');
+                }
+                if (response.status === 404) throw new Error('이 경기에 저장된 리플레이가 없습니다.');
+                if (!response.ok) throw new Error('리플레이를 불러올 수 없습니다.');
+                ({players, frames} = await response.json());
+                hands.length = 0;
+                get('hands').replaceChildren();
+                players.forEach(makeHand);
+                if (frames[0].round > 1) {
+                    get('start').textContent = frames[0].round + '라운드부터 재생할 수 있습니다.';
+                    get('start').hidden = false;
+                }
+                position.max = frames.length - 1;
+                showFrame(0);
+                status.hidden = true;
+                get('content').hidden = false;
+            } catch (error) {
+                status.textContent = error.message;
+            }
+        }
+
+        signIn.addEventListener('click', () => AuthManager.showAuthModal(load));
+        load();
+    })();
+</script>
+{% endblock %}

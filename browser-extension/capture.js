@@ -1,13 +1,15 @@
 (() => {
     const replayPath = /^\/replay\/game\/tichu\/([1-9][0-9]{0,19})\/?$/.exec(location.pathname);
-    if (!replayPath) return;
+    const listPage = /^\/replay\/?$/.test(location.pathname);
+    if (!replayPath && !listPage) return;
 
-    const responsePath = "/api/replay/" + replayPath[1];
+    const responsePath = listPage ? "/api/replay" : "/api/replay/" + replayPath[1];
     let captured;
 
     function isReplayResponse(input) {
         const url = new URL(input, location.href);
-        return url.origin === location.origin && url.pathname === responsePath;
+        return url.origin === location.origin && url.pathname === responsePath &&
+            (!listPage || url.searchParams.has("userId"));
     }
 
     function publish() {
@@ -29,7 +31,7 @@
         publish();
     }
 
-    // 정상적으로 리플레이를 열 때 웹사이트가 이미 받은 지정 경기 응답 하나만 사용한다.
+    // 정상적인 목록 또는 경기 페이지가 이미 받은 응답만 사용한다.
     // 요청 헤더나 로그인 정보에 접근하지 않고, 별도 티츄비 API 요청을 보내지 않는다.
     window.addEventListener("tichu-manager:request-replay-response", publish);
 

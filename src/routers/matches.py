@@ -11,7 +11,7 @@ from datetime import date
 from core import season as season_rules
 from core.database import get_db
 from core.logging_config import get_logger
-from models.models import Match, Player, MatchStats
+from models.models import Match, Player, MatchStats, TichubeReplayArchive
 from services.team_service import TeamService
 from services.stats_service import StatsService
 from services.score_service import ScoreService
@@ -337,14 +337,18 @@ def get_match_detail(match_id: int, db: Session = Depends(get_db)):
     - 팀 승률
     - 라운드별 점수
     """
-    match = db.query(Match).filter(
-        Match.id == match_id, Match.status != match_trash.DELETED_STATUS
-    ).first()
-    if not match:
+    detail = (
+        db.query(Match, TichubeReplayArchive.match_id)
+        .outerjoin(TichubeReplayArchive, TichubeReplayArchive.match_id == Match.id)
+        .filter(Match.id == match_id, Match.status != match_trash.DELETED_STATUS)
+        .first()
+    )
+    if detail is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"매치 ID {match_id}를 찾을 수 없습니다."
         )
+    match, archived_match_id = detail
 
     (
         players_by_id,
@@ -379,6 +383,7 @@ def get_match_detail(match_id: int, db: Session = Depends(get_db)):
 
     return MatchDetailResponse(
         id=match.id,
+        has_saved_replay=archived_match_id is not None and match.status == "FINISHED",
         play_date=match.play_date.isoformat(),
         status=match.status,
         team_a_ids=match.team_a_ids,
