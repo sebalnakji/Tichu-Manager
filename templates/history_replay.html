@@ -841,9 +841,13 @@
             if (captures) get('fixed-captures-body').replaceChildren(cardList(sortedCards(captures.cards)));
         }
 
+        function hasExchangeSeatPicker(frame, player) {
+            return enhancedReplay && mobileLayout.matches && player === null && frame.exchangeRecap;
+        }
+
         function showPreparingHands(frame, exchangeEvents) {
             const picker = get('exchange-seat-picker');
-            picker.hidden = !enhancedReplay || !mobileLayout.matches || !frame.exchangeRecap;
+            picker.hidden = !hasExchangeSeatPicker(frame, null);
             const exchanges = visibleReplayExchanges(exchangeEvents, index);
             if (picker.hidden) {
                 get('hands').replaceChildren(...seatOrder.map(i => makeHand(i, frame.seats, '', exchanges)));
@@ -1080,11 +1084,25 @@
         });
         function stepScene(direction) {
             const player = selectedPlayer();
+            const frame = frames[index];
+            if (hasExchangeSeatPicker(frame, player)) {
+                const targetSeat = seatOrder[seatOrder.indexOf(exchangeSeat) + direction];
+                if (targetSeat !== undefined) {
+                    pause();
+                    exchangeSeat = targetSeat;
+                    showPreparingHands(frame, exchangesByRound.get(frame.round));
+                    scrollPlaybackStart();
+                    return;
+                }
+            }
             const {steps} = sceneViews.get(player);
             const target = direction === 1 ? steps[replaySceneAfter(steps, index)] : steps[replaySceneAfter(steps, index - 1) - 1];
             if (!target) return;
-            const frame = frames[index];
             const next = frames[target.index];
+            if (hasExchangeSeatPicker(next, player)) {
+                exchangeSeat = seatOrder.at(direction === 1 ? 0 : -1);
+                exchangeSeatRound = next.round;
+            }
             const reveal = frame.round !== next.round || frame.phase !== next.phase ||
                 frame.exchangeRecap || next.exchangeRecap || Boolean(replayDeclaration(next, player));
             goToScene(target.index, reveal);
