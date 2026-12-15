@@ -33,7 +33,7 @@ function example() {
 }
 
 test('moves back and forward through the same replay scenes', () => {
-    const {steps, rounds} = context.replaySceneView(example(), null);
+    const {steps, actionsByRound} = context.replaySceneView(example(), null);
     assert.deepEqual(Array.from(steps, step => step.index), [0, 2, 3, 5, 6, 7, 9, 10, 11]);
     for (let i = 0; i < steps.length - 1; i++) {
         const previous = steps[i];
@@ -43,15 +43,15 @@ test('moves back and forward through the same replay scenes', () => {
     const between = 8;
     assert.equal(steps[context.replaySceneAfter(steps, between)].index, 9);
     assert.equal(steps[context.replaySceneAfter(steps, between - 1) - 1].index, 7);
-    assert.equal(rounds.get(1).actions[2].actions[0].by, 1);
-    assert.equal(rounds.get(1).actions[2].actions[0].cards.length, 0);
-    assert.equal(rounds.get(2).actions.length, 0);
+    assert.equal(actionsByRound.get(1)[2].actions[0].by, 1);
+    assert.equal(actionsByRound.get(1)[2].actions[0].cards.length, 0);
+    assert.equal(actionsByRound.has(2), false);
 });
 
 test('keeps only the fixed player actions and groups a declaration with its card play', () => {
-    const {steps, rounds} = context.replaySceneView(example(), 2);
+    const {steps, actionsByRound} = context.replaySceneView(example(), 2);
     assert.deepEqual(Array.from(steps, step => step.index), [0, 3, 5, 6, 9, 10, 11]);
-    const combined = rounds.get(1).actions[0];
+    const combined = actionsByRound.get(1)[0];
     assert.equal(combined.index, 9);
     assert.deepEqual(Array.from(combined.actions, action => action.by), [2, 2]);
     assert.equal(combined.actions[0].call, 'tichu');

@@ -19,18 +19,18 @@ function buildReplayScenes(frames, turnHistory) {
 
 function replaySceneView(scenes, player) {
     const steps = [];
-    const rounds = new Map();
+    const actionsByRound = new Map();
     for (const scene of scenes) {
         const actions = player === null ? scene.actions : scene.actions.filter(action => action.by === player);
         if (!scene.stage && !actions.length) continue;
         const step = {...scene, actions};
-        if (!rounds.has(scene.round)) rounds.set(scene.round, {steps: [], actions: []});
-        const round = rounds.get(scene.round);
-        round.steps.push(step);
-        if (actions.length) round.actions.push(step);
         steps.push(step);
+        if (actions.length) {
+            if (!actionsByRound.has(scene.round)) actionsByRound.set(scene.round, []);
+            actionsByRound.get(scene.round).push(step);
+        }
     }
-    return {steps, rounds};
+    return {steps, actionsByRound};
 }
 
 // The scrubber can land between two scenes. Find the first scene after that frame.
