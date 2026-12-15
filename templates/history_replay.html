@@ -267,8 +267,6 @@
         font-weight: 800;
     }
     .replay-recent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .replay-scene-button[data-team="A"] { border-inline-start: 3px solid var(--replay-team-a); }
-    .replay-scene-button[data-team="B"] { border-inline-start: 3px solid var(--replay-team-b); }
     .replay-recent-team {
         padding: .1rem .25rem;
         font-size: .65rem;
@@ -718,7 +716,7 @@
             const board = get('board');
             const earlier = get('earlier');
             board.hidden = frame.phase !== 'PLAY' && frame.phase !== 'DRAGON';
-            showTablePass(board.hidden ? null : turnHistory[index].previous, frame.seats);
+            if (!enhancedReplay) showTablePass(board.hidden ? null : turnHistory[index].previous, frame.seats);
             if (board.hidden) {
                 earlier.open = false;
                 return;
@@ -896,7 +894,6 @@
                     const button = element('button', 'replay-scene-button replay-button rounded-lg px-1.5 py-1 text-left');
                     button.type = 'button';
                     button.value = scene.index;
-                    button.dataset.team = actor.team;
                     const description = scene.actions.map(event => {
                         const participant = players[event.by];
                         return teams[participant.team] + ' ' + participant.name + ' ' + sceneActionLabel(event);
