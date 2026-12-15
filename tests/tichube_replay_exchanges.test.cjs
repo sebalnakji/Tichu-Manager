@@ -8,6 +8,8 @@ const script = fs.readFileSync(path.join(__dirname, "../static/js/tichube-replay
 const context = vm.createContext({});
 vm.runInContext(script, context);
 const prepare = context.prepareReplayExchangePlayback;
+const nextFrame = (playback, index, player) =>
+    context.nextReplayFrameIndex(playback.frames, index, playback.exchangeRecapsByRound, player);
 const visible = (events, frame) => JSON.parse(JSON.stringify(context.visibleReplayExchanges(events, frame)));
 
 const suits = ["별", "하트", "번개", "구름"];
@@ -67,6 +69,43 @@ test("shows opening hands when the exchange identities are missing", () => {
     assert.equal(recap, 1);
     assert.deepEqual(Array.from(result.frames[recap].seats, seat => Array.from(seat.hand)), after);
     assert.deepEqual(visible(result.exchangesByRound.get(1), recap), []);
+});
+
+test("steps directly from the first hand to the exchange when nobody declares grand Tichu", () => {
+    const opening = dealt.map(hand => hand.slice(0, 8));
+    const result = prepare([
+        frame("LATI", opening), frame("LATI", opening),
+        frame("EXCHANGE", dealt), frame("EXCHANGE", dealt), frame("PLAY", after),
+    ]);
+    assert.equal(nextFrame(result, 0), 2);
+    assert.equal(nextFrame(result, 2), 4);
+    assert.equal(nextFrame(result, 4), 5);
+    assert.ok(result.frames.every(entry => !entry.grandDeclarations));
+});
+
+test("stops on each distinct declaration, including one recorded with the first exchange", () => {
+    const opening = dealt.map(hand => hand.slice(0, 8));
+    const firstCall = frame("LATI", opening);
+    firstCall.seats[0].call = "grand";
+    const exchange = frame("EXCHANGE", dealt, {exchanges: [transfers[0]]});
+    exchange.seats[0].call = exchange.seats[2].call = "grand";
+    const result = prepare([
+        frame("LATI", opening), firstCall, firstCall, exchange, frame("PLAY", after),
+        frame("LATI", opening, {round: 2, seats: firstCall.seats}),
+    ]);
+    assert.equal(nextFrame(result, 0), 1);
+    assert.deepEqual(Array.from(result.frames[1].grandDeclarations), [0]);
+    assert.equal(result.frames[2].grandDeclarations, undefined);
+    assert.equal(nextFrame(result, 1), 3);
+    assert.equal(nextFrame(result, 0, 2), 3);
+    assert.equal(nextFrame(result, 0, 1), 4);
+    assert.deepEqual(Array.from(result.frames[3].grandDeclarations), [2]);
+    assert.equal(result.frames[3].seats[2].hand.length, 8);
+    assert.deepEqual(visible(result.exchangesByRound.get(1), 3), []);
+    assert.equal(nextFrame(result, 3), 4);
+    assert.equal(nextFrame(result, 4), 5);
+    assert.equal(nextFrame(result, 5), 6);
+    assert.deepEqual(Array.from(result.frames[7].grandDeclarations), [0]);
 });
 
 test("preserves known exchanges when an incomplete or inconsistent archive cannot establish ownership", () => {

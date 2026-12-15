@@ -44,11 +44,27 @@ function visibleReplayExchanges(events, frameIndex) {
     return [...pairs.values()];
 }
 
+function replayGrandCallers(frame, player) {
+    return (frame.grandDeclarations ?? []).filter(by => player === null || by === player);
+}
+
+function nextReplayFrameIndex(frames, index, exchangeRecapsByRound, player = null) {
+    const frame = frames[index];
+    if (frame.phase === "LATI") {
+        for (let i = index + 1; i < frames.length; i++) {
+            const next = frames[i];
+            if (next.round !== frame.round || next.phase !== "LATI" || replayGrandCallers(next, player).length) return i;
+        }
+    }
+    const recap = exchangeRecapsByRound.get(frame.round) ?? index;
+    return frame.phase === "EXCHANGE" && recap > index ? recap : index + 1;
+}
+
 function prepareReplayExchangePlayback(recordedFrames) {
     const frames = [];
     const exchangesByRound = new Map();
     const exchangeRecapsByRound = new Map();
-    let round, preparation, before, started, events;
+    let round, preparation, before, started, events, grandCalled;
     for (const frame of recordedFrames) {
         if (frame.round !== round) {
             round = frame.round;
@@ -56,10 +72,21 @@ function prepareReplayExchangePlayback(recordedFrames) {
             before = null;
             started = false;
             events = [];
+            grandCalled = new Set();
             exchangesByRound.set(round, events);
         }
         const preparing = frame.phase === "LATI" || frame.phase === "EXCHANGE";
         const opening = frame.phase === "PLAY" && !started;
+        const leavingLati = preparation?.phase === "LATI" && (frame.phase === "EXCHANGE" || opening);
+        const grandDeclarations = frame.phase === "LATI" || leavingLati
+            ? frame.seats.flatMap((seat, i) => seat.call === "grand" && !grandCalled.has(i) ? [i] : [])
+            : [];
+        for (const by of grandDeclarations) grandCalled.add(by);
+        // The last declaration and the phase change can share one snapshot.
+        if (leavingLati && grandDeclarations.length) {
+            const seats = preparation.seats.map((seat, i) => grandCalled.has(i) ? {...seat, call: "grand"} : seat);
+            frames.push({...preparation, at_ms: frame.at_ms, seats, grandDeclarations});
+        }
         if (preparing || opening) {
             for (const event of frame.exchanges) {
                 events.push({...event, card: event.card === "카드" ? null : event.card, frame: frames.length});
@@ -78,11 +105,11 @@ function prepareReplayExchangePlayback(recordedFrames) {
                 if (openingHands || events.length) {
                     const seats = preparation.seats.map((seat, i) => ({...seat, hand: openingHands?.hands[i] ?? null}));
                     exchangeRecapsByRound.set(round, frames.length);
-                    frames.push({...preparation, at_ms: frame.at_ms, seats, exchangeRecap: true, captures: []});
+                    frames.push({...preparation, phase: "EXCHANGE", at_ms: frame.at_ms, seats, exchangeRecap: true, captures: []});
                 }
             }
         }
-        frames.push(frame);
+        frames.push(frame.phase === "LATI" && grandDeclarations.length ? {...frame, grandDeclarations} : frame);
     }
     return {frames, exchangesByRound, exchangeRecapsByRound};
 }

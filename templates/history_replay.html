@@ -161,6 +161,21 @@
     .replay-team[data-team="B"] { background: var(--replay-team-b-bg); color: var(--replay-team-b); }
     .replay-player-name[data-call="tichu"] { color: var(--replay-tichu); }
     .replay-player-name[data-call="grand"] { color: var(--replay-grand); }
+    .replay-grand-impact {
+        --replay-grand: #f3e8ff;
+        padding: .85rem 1rem;
+        border: 1px solid #b17ee8;
+        border-radius: 1rem;
+        background: radial-gradient(ellipse at top left, #6b2b97, #321454 75%);
+        color: #faf5ff;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        .replay-grand-impact { animation: replay-grand-reveal .45s ease-out both; }
+    }
+    @keyframes replay-grand-reveal {
+        from { opacity: 0; transform: translateY(.3rem) scale(.98); box-shadow: 0 0 1.25rem #a855f799; }
+        to { opacity: 1; transform: none; box-shadow: 0 0 .6rem #a855f733; }
+    }
     .replay-cards { display: flex; flex-wrap: wrap; gap: .3rem; }
     .replay-card {
         --card-ink: #344054;
@@ -355,6 +370,7 @@
                 <p id="replay-note" class="text-sm replay-muted mt-1" hidden></p>
             </section>
 
+            <div id="replay-grand-call" role="status" class="mb-3" hidden></div>
             <div id="replay-overview">
                 <section aria-labelledby="replay-board-title" id="replay-board" class="replay-board rounded-2xl p-4 mb-3" hidden>
                     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -408,7 +424,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="/static/js/tichube-replay-exchanges.js?v=2"></script>
+<script src="/static/js/tichube-replay-exchanges.js?v=3"></script>
 <script src="/static/js/tichube-replay-turns.js?v=3"></script>
 <script>
     (() => {
@@ -420,10 +436,11 @@
         const position = get('position');
         const toggle = get('play');
         const perspective = get('perspective');
+        const page = get('content').closest('.replay-page');
         const roundSelect = get('round-select');
         const mobileLayout = matchMedia('(max-width: 639px)');
         const roundStarts = new Map();
-        const phases = {LATI: '라지 티츄', EXCHANGE: '카드 교환', PLAY: '카드 내기', DRAGON: '용 카드 처리', END: '경기 종료'};
+        const phases = {LATI: '라지 티츄 선택', EXCHANGE: '카드 교환', PLAY: '카드 내기', DRAGON: '용 카드 처리', END: '경기 종료'};
         const teams = {A: 'A팀', B: 'B팀'};
         const callLabels = {grand: '라지 티츄', tichu: '티츄'};
         const suits = {
@@ -734,13 +751,29 @@
             return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
         }
 
+        function selectedPlayer() {
+            return perspective.value === '' ? null : Number(perspective.value);
+        }
+
+        function showGrandDeclaration(frame, player) {
+            const notice = get('grand-call');
+            const callers = replayGrandCallers(frame, player);
+            notice.hidden = !callers.length;
+            if (notice.hidden) return;
+            const impact = element('div', 'replay-grand-impact');
+            const names = element('div', 'mt-1 flex flex-wrap gap-x-4 gap-y-2 font-bold');
+            names.append(...callers.map(by => playerLabel(by, 'grand')));
+            impact.append(element('p', 'text-xl font-black', '라지 티츄 선언'), names);
+            notice.replaceChildren(impact);
+        }
+
         function arrangeControls() {
             const content = get('content');
             const controls = get('controls');
             const perspectiveRow = get('perspective-row');
             const start = get('start');
             if (mobileLayout.matches) {
-                get('overview').before(perspectiveRow);
+                get('grand-call').before(perspectiveRow);
                 content.append(start, controls);
             } else {
                 content.prepend(start, controls);
@@ -761,7 +794,9 @@
             get('score-a').textContent = frame.score_a ?? '—';
             get('score-b').textContent = frame.score_b ?? '—';
 
-            const fixed = perspective.value !== '';
+            const player = selectedPlayer();
+            const fixed = player !== null;
+            showGrandDeclaration(frame, player);
             get('note').hidden = fixed || frame.wish === null;
             if (!get('note').hidden) {
                 get('note').textContent =
@@ -769,7 +804,7 @@
             }
             get('overview').hidden = fixed;
             get('fixed').hidden = !fixed;
-            if (fixed) showFixedPerspective(frame, Number(perspective.value));
+            if (fixed) showFixedPerspective(frame, player);
             else showOverview(frame);
             get('prev').disabled = index === 0;
             get('next').disabled = index === frames.length - 1;
@@ -784,12 +819,12 @@
         function advance() {
             if (index >= frames.length - 1) { pause(); return; }
             const frame = frames[index];
-            const delay = frame.exchangeRecap ? 1500 :
-                (frames[index + 1].at_ms - frame.at_ms) / Number(get('speed').value);
+            const recordedDelay = (frames[index + 1].at_ms - frame.at_ms) / Number(get('speed').value);
+            const minimumDelay = frame.exchangeRecap ? 1500 : replayGrandCallers(frame, selectedPlayer()).length ? 1200 : 20;
             timer = setTimeout(() => {
                 showFrame(index + 1);
                 advance();
-            }, Math.max(delay, 20));
+            }, Math.max(recordedDelay, minimumDelay));
         }
 
         back.addEventListener('click', event => {
@@ -815,14 +850,14 @@
             if (firstFrame === undefined) return;
             pause();
             showFrame(firstFrame);
-            get('content').closest('.replay-page').scrollTop = 0;
+            page.scrollTop = 0;
         });
         get('prev').addEventListener('click', () => { pause(); showFrame(index - 1); });
         get('next').addEventListener('click', () => {
             pause();
             const frame = frames[index];
-            const recap = exchangeRecapsByRound.get(frame.round) ?? index;
-            showFrame(frame.phase === 'EXCHANGE' && recap > index ? recap : index + 1);
+            showFrame(nextReplayFrameIndex(frames, index, exchangeRecapsByRound, selectedPlayer()));
+            if (frame.phase === 'LATI' || frame.exchangeRecap || frames[index].exchangeRecap) page.scrollTop = 0;
         });
         mobileLayout.addEventListener('change', arrangeControls);
         arrangeControls();
