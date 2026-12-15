@@ -8,7 +8,8 @@ const script = fs.readFileSync(path.join(__dirname, "../static/js/tichube-replay
 const context = vm.createContext({});
 vm.runInContext(script, context);
 const combination = context.getReplayCombination;
-const previousTurns = frames => JSON.parse(JSON.stringify(context.getReplayPreviousTurns(frames)));
+const turnHistory = frames => JSON.parse(JSON.stringify(context.getReplayTurnHistory(frames)));
+const previousTurns = frames => turnHistory(frames).map(frame => frame.previous);
 
 test("labels regular combinations and growing consecutive pairs", () => {
     const pairRun = count => Array.from({length: count}, (_, i) =>
@@ -78,4 +79,21 @@ test("uses a recorded starting hand when the remaining hand was not saved", () =
         {by: 0, cards: play.cards, hand: original[0]});
     assert.deepEqual(previousTurns([frame(missing, {turn: 1, plays: [play]})])[0],
         {by: 0, cards: play.cards, hand: null});
+});
+
+test("keeps each player's own play or pass across other actions and resets at the next round", () => {
+    const afterBoth = [["구름 Q"], ["별 3"], [], ["용"]];
+    const passing = frame(afterBoth, {turn: 2, plays: [play, bomb]});
+    passing.seats[1].passed = true;
+    const turns = turnHistory([
+        frame(afterBoth, {turn: 1, plays: [play, bomb]}),
+        passing,
+        frame(afterBoth, {round: 2, turn: 1}),
+    ]);
+    assert.deepEqual(turns[0].byPlayer[0], {by: 0, cards: play.cards, hand: ["구름 Q", ...play.cards]});
+    assert.deepEqual(turns[1].byPlayer[0], turns[0].byPlayer[0]);
+    assert.deepEqual(turns[1].byPlayer[3], {by: 3, cards: bomb.cards, hand: ["용", ...bomb.cards]});
+    assert.deepEqual(turns[1].byPlayer[1], {by: 1, cards: [], hand: ["별 3"]});
+    assert.equal(turns[1].byPlayer[2], null);
+    assert.deepEqual(turns[2].byPlayer, []);
 });

@@ -198,6 +198,12 @@
                         </select>
                     </label>
                 </div>
+                <div class="mt-2 flex items-center gap-2">
+                    <label for="replay-perspective" class="shrink-0 text-sm font-bold">시점</label>
+                    <select id="replay-perspective" class="replay-button min-w-0 flex-1 rounded-lg px-2 py-2 text-sm">
+                        <option value="">차례 따라가기</option>
+                    </select>
+                </div>
             </section>
             <section aria-label="경기 진행" class="replay-panel rounded-2xl p-4 mb-3">
                 <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -213,32 +219,52 @@
                 <p id="replay-note" class="text-sm replay-muted mt-1" hidden></p>
             </section>
 
-            <section aria-labelledby="replay-board-title" id="replay-board" class="replay-board rounded-2xl p-4 mb-3" hidden>
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h2 id="replay-board-title" class="text-sm font-bold replay-board-note">테이블에 깔린 카드</h2>
-                    <span id="replay-combination" class="replay-combination text-xs" hidden></span>
-                </div>
-                <div id="replay-table" class="mt-2"></div>
-                <details id="replay-earlier" class="replay-board-previous mt-3 pt-2 text-sm" hidden>
-                    <summary class="cursor-pointer py-1 font-bold">이 트릭에 먼저 낸 카드</summary>
-                    <div id="replay-earlier-cards" class="space-y-2 pt-2"></div>
-                </details>
-            </section>
+            <div id="replay-overview">
+                <section aria-labelledby="replay-board-title" id="replay-board" class="replay-board rounded-2xl p-4 mb-3" hidden>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 id="replay-board-title" class="text-sm font-bold replay-board-note">테이블에 깔린 카드</h2>
+                        <span id="replay-combination" class="replay-combination text-xs" hidden></span>
+                    </div>
+                    <div id="replay-table" class="mt-2"></div>
+                    <details id="replay-earlier" class="replay-board-previous mt-3 pt-2 text-sm" hidden>
+                        <summary class="cursor-pointer py-1 font-bold">이 트릭에 먼저 낸 카드</summary>
+                        <div id="replay-earlier-cards" class="space-y-2 pt-2"></div>
+                    </details>
+                </section>
 
-            <section aria-label="현재 차례 손패" id="replay-turn" hidden></section>
-            <section aria-labelledby="replay-previous-turn-title" id="replay-previous-turn"
-                     class="replay-panel rounded-2xl p-3 mt-3" hidden>
-                <h2 id="replay-previous-turn-title" class="replay-muted font-bold text-xs mb-1">이전 차례</h2>
-                <div id="replay-previous-turn-body"></div>
+                <section aria-label="현재 차례 손패" id="replay-turn" hidden></section>
+                <section aria-labelledby="replay-previous-turn-title" id="replay-previous-turn"
+                         class="replay-panel rounded-2xl p-3 mt-3" hidden>
+                    <h2 id="replay-previous-turn-title" class="replay-muted font-bold text-xs mb-1">이전 차례</h2>
+                    <div id="replay-previous-turn-body"></div>
+                </section>
+                <section aria-label="네 선수의 손패와 카드 교환" id="replay-exchange" hidden>
+                    <div id="replay-hands" class="replay-seat-grid grid sm:grid-cols-2 gap-3"></div>
+                </section>
+                <details id="replay-exchange-history" class="replay-panel rounded-2xl p-3 mt-3" hidden>
+                    <summary class="cursor-pointer py-1 text-sm font-bold">이번 라운드 카드 교환 내역</summary>
+                    <div id="replay-exchange-history-players" class="replay-seat-grid grid sm:grid-cols-2 gap-3 mt-2"></div>
+                </details>
+                <section aria-label="가져간 카드" id="replay-captures" class="replay-panel rounded-2xl p-3 mt-3 space-y-2" hidden></section>
+            </div>
+
+            <section aria-label="선수 고정 시점" id="replay-fixed" hidden>
+                <div id="replay-fixed-hand"></div>
+                <section aria-labelledby="replay-fixed-action-title" id="replay-fixed-action"
+                         class="replay-panel rounded-2xl p-3 mt-3" hidden>
+                    <h2 id="replay-fixed-action-title" class="replay-muted font-bold text-xs mb-1">최근 행동</h2>
+                    <div id="replay-fixed-action-body"></div>
+                </section>
+                <details id="replay-fixed-exchange" class="replay-panel rounded-2xl p-3 mt-3" hidden>
+                    <summary class="cursor-pointer py-1 text-sm font-bold">이번 라운드 내 카드 교환</summary>
+                    <div id="replay-fixed-exchange-body"></div>
+                </details>
+                <section aria-labelledby="replay-fixed-capture-title" id="replay-fixed-captures"
+                         class="replay-panel rounded-2xl p-3 mt-3 space-y-2" hidden>
+                    <h2 id="replay-fixed-capture-title" class="replay-muted font-bold text-xs">가져간 카드</h2>
+                    <div id="replay-fixed-captures-body"></div>
+                </section>
             </section>
-            <section aria-label="네 선수의 손패와 카드 교환" id="replay-exchange" hidden>
-                <div id="replay-hands" class="replay-seat-grid grid sm:grid-cols-2 gap-3"></div>
-            </section>
-            <details id="replay-exchange-history" class="replay-panel rounded-2xl p-3 mt-3" hidden>
-                <summary class="cursor-pointer py-1 text-sm font-bold">이번 라운드 카드 교환 내역</summary>
-                <div id="replay-exchange-history-players" class="replay-seat-grid grid sm:grid-cols-2 gap-3 mt-2"></div>
-            </details>
-            <section aria-label="가져간 카드" id="replay-captures" class="replay-panel rounded-2xl p-3 mt-3 space-y-2" hidden></section>
         </div>
     </div>
 </div>
@@ -246,7 +272,7 @@
 
 {% block extra_scripts %}
 <script src="/static/js/tichube-replay-exchanges.js"></script>
-<script src="/static/js/tichube-replay-turns.js"></script>
+<script src="/static/js/tichube-replay-turns.js?v=2"></script>
 <script>
     (() => {
         const matchId = {{ match_id }};
@@ -255,6 +281,7 @@
         const back = get('back');
         const position = get('position');
         const toggle = get('play');
+        const perspective = get('perspective');
         const phases = {LATI: '라지 티츄', EXCHANGE: '카드 교환', PLAY: '카드 내기', DRAGON: '용 카드 처리', END: '경기 종료'};
         const teams = {A: 'A팀', B: 'B팀'};
         const callLabels = {grand: '라지 티츄', tichu: '티츄'};
@@ -268,7 +295,7 @@
         };
         const cardRanks = ['개', '참새', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '봉황', '용'];
         const cardSuits = Object.keys(suits);
-        let players, seatOrder, frames, exchangesByRound, previousTurns, index = 0, timer;
+        let players, seatOrder, frames, exchangesByRound, turnHistory, index = 0, timer;
 
         function element(tag, classes, text) {
             const node = document.createElement(tag);
@@ -357,7 +384,7 @@
                 const playerIndex = exchange.playerIndex;
                 const row = element('div', 'replay-exchange-row');
                 const description = element('div', 'min-w-0 space-y-0.5 text-xs');
-                description.append(playerLabel(playerIndex, seats[playerIndex].call));
+                description.append(playerLabel(playerIndex, seats?.[playerIndex].call));
                 if (exchange.teammate) {
                     row.dataset.teammate = 'true';
                     description.append(element('p', 'replay-teammate-label', '팀원'));
@@ -461,14 +488,18 @@
             );
         }
 
-        function showPreviousTurn(action, seats) {
-            const panel = get('previous-turn');
+        function showTurnAction(panelName, action, seats) {
+            const panel = get(panelName);
             panel.hidden = !action;
             if (!action) return;
 
             const {by, cards, hand} = action;
-            const heading = element('h3', 'font-black break-words');
-            heading.append(playerLabel(by, seats[by].call));
+            const content = [];
+            if (seats) {
+                const heading = element('h3', 'font-black break-words');
+                heading.append(playerLabel(by, seats[by].call));
+                content.push(heading);
+            }
             const result = element('div', 'mt-2 space-y-1');
             if (cards.length) {
                 result.append(element('p', 'replay-muted text-xs font-bold', '낸 카드'),
@@ -481,28 +512,36 @@
                 cards.length ? '내기 전 손패' : '패스할 때 손패'));
             startingHand.append(hand?.length ? cardList(sortedCards(hand)) :
                 element('p', 'replay-muted text-sm', hand ? '남은 카드 없음' : '손패 기록 없음'));
-            get('previous-turn-body').replaceChildren(heading, result, startingHand);
+            get(panelName + '-body').replaceChildren(...content, result, startingHand);
         }
 
-        function time(ms) {
-            const seconds = Math.floor(ms / 1000);
-            return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+        function showFixedPerspective(frame, playerIndex) {
+            let turnLabel = '';
+            if (frame.phase === 'DRAGON' && frame.dragon === playerIndex) turnLabel = '용 카드를 넘길 차례';
+            if (frame.phase === 'PLAY' && frame.turn === playerIndex) turnLabel = '현재 차례';
+            get('fixed-hand').replaceChildren(makeHand(playerIndex, frame.seats, turnLabel));
+            showTurnAction('fixed-action', turnHistory[index].byPlayer[playerIndex]);
+
+            const exchanges = visibleReplayExchanges(exchangesByRound.get(frame.round), index);
+            const ownExchanges = exchanges.filter(event => event.sender === playerIndex || event.receiver === playerIndex);
+            const preparing = frame.phase === 'LATI' || frame.phase === 'EXCHANGE';
+            const history = get('fixed-exchange');
+            history.hidden = !preparing && !ownExchanges.length;
+            const context = [playerIndex, frame.round, preparing].join(':');
+            if (history.dataset.context !== context) {
+                history.open = preparing;
+                history.dataset.context = context;
+            }
+            if (!history.hidden) {
+                get('fixed-exchange-body').replaceChildren(exchangeGroups(playerIndex, ownExchanges));
+            }
+
+            const captures = frame.captures.find(event => event.by === playerIndex);
+            get('fixed-captures').hidden = !captures;
+            if (captures) get('fixed-captures-body').replaceChildren(cardList(sortedCards(captures.cards)));
         }
 
-        function showFrame(nextIndex) {
-            index = Math.max(0, Math.min(nextIndex, frames.length - 1));
-            const frame = frames[index];
-            position.value = index;
-            get('time').textContent = time(frame.at_ms) + ' / ' + time(frames.at(-1).at_ms);
-            const phase = frame.exchangeRecap ? '카드 교환 결과' : (phases[frame.phase] ?? '진행');
-            get('round').textContent = frame.phase === 'END' ? '' : frame.round + '라운드';
-            get('phase').textContent = phase;
-            get('score-a').textContent = frame.score_a ?? '—';
-            get('score-b').textContent = frame.score_b ?? '—';
-            get('note').textContent = frame.wish === null ? '' :
-                '참새 요청 ' + ({11: 'J', 12: 'Q', 13: 'K', 14: 'A'}[frame.wish] ?? frame.wish);
-            get('note').hidden = frame.wish === null;
-
+        function showOverview(frame) {
             showTable(frame);
             const preparing = frame.phase === 'LATI' || frame.phase === 'EXCHANGE';
             const exchangeEvents = exchangesByRound.get(frame.round);
@@ -520,13 +559,41 @@
                     ? element('p', 'replay-panel replay-muted rounded-2xl p-3 text-sm', '현재 차례 기록이 없습니다.')
                     : makeHand(actor, frame.seats, dragon ? '용 카드를 넘길 차례' : '현재 차례'));
             }
-            showPreviousTurn(turn.hidden ? null : previousTurns[index], frame.seats);
+            showTurnAction('previous-turn', turn.hidden ? null : turnHistory[index].previous, frame.seats);
             showExchangeHistory(frame, exchangeEvents, !turn.hidden);
             const captures = get('captures');
             captures.hidden = !frame.captures.length;
             captures.replaceChildren(...frame.captures.map(event =>
                 move(playerLabel(event.by, frame.seats[event.by].call), event.cards, false, '가져간 카드')
             ));
+        }
+
+        function time(ms) {
+            const seconds = Math.floor(ms / 1000);
+            return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+        }
+
+        function showFrame(nextIndex) {
+            index = Math.max(0, Math.min(nextIndex, frames.length - 1));
+            const frame = frames[index];
+            position.value = index;
+            get('time').textContent = time(frame.at_ms) + ' / ' + time(frames.at(-1).at_ms);
+            const phase = frame.exchangeRecap ? '카드 교환 결과' : (phases[frame.phase] ?? '진행');
+            get('round').textContent = frame.phase === 'END' ? '' : frame.round + '라운드';
+            get('phase').textContent = phase;
+            get('score-a').textContent = frame.score_a ?? '—';
+            get('score-b').textContent = frame.score_b ?? '—';
+
+            const fixed = perspective.value !== '';
+            get('note').hidden = fixed || frame.wish === null;
+            if (!get('note').hidden) {
+                get('note').textContent =
+                    '참새 요청 ' + ({11: 'J', 12: 'Q', 13: 'K', 14: 'A'}[frame.wish] ?? frame.wish);
+            }
+            get('overview').hidden = fixed;
+            get('fixed').hidden = !fixed;
+            if (fixed) showFixedPerspective(frame, Number(perspective.value));
+            else showOverview(frame);
             get('prev').disabled = index === 0;
             get('next').disabled = index === frames.length - 1;
         }
@@ -565,6 +632,7 @@
             advance();
         });
         position.addEventListener('input', () => { pause(); showFrame(Number(position.value)); });
+        perspective.addEventListener('change', () => showFrame(index));
         get('prev').addEventListener('click', () => { pause(); showFrame(index - 1); });
         get('next').addEventListener('click', () => { pause(); showFrame(index + 1); });
 
@@ -577,7 +645,11 @@
                 players = archive.players;
                 seatOrder = clockwiseSeats(players);
                 ({frames, exchangesByRound} = prepareReplayExchangePlayback(archive.frames));
-                previousTurns = getReplayPreviousTurns(frames);
+                turnHistory = getReplayTurnHistory(frames);
+                perspective.replaceChildren(new Option('차례 따라가기', ''), ...seatOrder.map(i => {
+                    const player = players[i];
+                    return new Option(teams[player.team] + ' ' + player.name, String(i));
+                }));
                 delete get('exchange-history').dataset.round;
                 const first = frames[0];
                 if (first.round > 1 || first.phase === 'PLAY') {

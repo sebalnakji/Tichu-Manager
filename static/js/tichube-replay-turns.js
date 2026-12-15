@@ -73,26 +73,36 @@ function replayHandBeforePlay(frame, before, play, newPlays) {
         play.cards.every(card => hand.includes(card)) ? hand : null;
 }
 
-function getReplayPreviousTurns(frames) {
+function getReplayTurnHistory(frames) {
     let last = null;
+    let byPlayer = [];
     return frames.map((frame, index) => {
         const prior = frames[index - 1];
         const before = prior?.round === frame.round &&
             (prior.phase === 'PLAY' || prior.phase === 'DRAGON') ? prior : null;
-        if (!before) last = null;
-        if (frame.phase !== 'PLAY' && frame.phase !== 'DRAGON') return null;
+        if (!before) {
+            last = null;
+            byPlayer = [];
+        }
+        if (frame.phase !== 'PLAY' && frame.phase !== 'DRAGON') {
+            return {previous: null, byPlayer: frame.phase === 'END' ? byPlayer : []};
+        }
 
         const newPlays = replayNewPlays(before?.plays ?? [], frame.plays);
-        const play = newPlays.at(-1);
-        if (play) {
-            last = {by: play.by, cards: play.cards, hand: replayHandBeforePlay(frame, before, play, newPlays)};
-        } else if (before?.phase === 'PLAY' && frame.phase === 'PLAY') {
-            const passes = frame.seats.flatMap((seat, i) => seat.passed && !before.seats[i].passed ? [i] : []);
-            const passer = passes.includes(before.turn) ? before.turn : passes.length === 1 ? passes[0] : null;
-            if (passer !== null) {
-                last = {by: passer, cards: [], hand: before.seats[passer].hand ?? frame.seats[passer].hand};
-            }
+        const passes = before?.phase === 'PLAY' && frame.phase === 'PLAY'
+            ? frame.seats.flatMap((seat, i) => seat.passed && !before.seats[i].passed ? [i] : [])
+            : [];
+        if (newPlays.length || passes.length) byPlayer = [...byPlayer];
+        for (const by of passes) {
+            byPlayer[by] = {by, cards: [], hand: before.seats[by].hand ?? frame.seats[by].hand};
         }
-        return last;
+        const lastPlayByPlayer = new Map(newPlays.map(play => [play.by, play]));
+        for (const [by, play] of lastPlayByPlayer) {
+            byPlayer[by] = {by, cards: play.cards, hand: replayHandBeforePlay(frame, before, play, newPlays)};
+        }
+        const passer = passes.includes(before?.turn) ? before.turn : passes.length === 1 ? passes[0] : null;
+        const actor = newPlays.at(-1)?.by ?? passer;
+        if (actor !== null) last = byPlayer[actor];
+        return {previous: last, byPlayer};
     });
 }
