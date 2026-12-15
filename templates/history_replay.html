@@ -178,6 +178,9 @@
         const specials = {
             개: ['dog', '🐕'], 참새: ['sparrow', '🐦'], 봉황: ['phoenix', '🐦‍🔥'], 용: ['dragon', '🐉'],
         };
+        const handRanks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+        const handSuits = Object.keys(suits);
+        const handSpecials = Object.keys(specials);
         let players, frames, exchangesByRound, index = 0, timer;
 
         function element(tag, classes, text) {
@@ -212,6 +215,22 @@
             const list = element('div', large ? 'replay-cards replay-cards-large' : 'replay-cards');
             list.append(...cards.map(playingCard));
             return list;
+        }
+
+        function sortedHand(cards) {
+            const ordered = cards.map(card => {
+                const [suit, face] = card.split(' ');
+                const rank = handRanks.indexOf(face ?? suit);
+                const suitIndex = handSuits.indexOf(suit);
+                const special = handSpecials.indexOf(card);
+                return {
+                    card,
+                    rank: rank >= 0 ? rank : handRanks.length + (special >= 0 ? special : handSpecials.length),
+                    suit: suitIndex >= 0 ? suitIndex : handSuits.length,
+                };
+            });
+            ordered.sort((left, right) => left.rank - right.rank || left.suit - right.suit);
+            return ordered.map(entry => entry.card);
         }
 
         function exchangeList(label, events, playerKey) {
@@ -249,7 +268,7 @@
             if (info) panel.append(element('p', 'replay-muted text-sm mt-1', info));
 
             const hand = element('div', 'mt-2');
-            hand.append(seat.hand?.length ? cardList(seat.hand) :
+            hand.append(seat.hand?.length ? cardList(sortedHand(seat.hand)) :
                 element('p', 'replay-muted text-sm', seat.hand ? '남은 카드 없음' : '손패 기록 없음'));
             panel.append(hand);
             if (exchanges) panel.append(exchangeGroups(playerIndex, exchanges));
