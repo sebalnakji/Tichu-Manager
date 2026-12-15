@@ -528,6 +528,7 @@
         const phases = {LATI: '라지 티츄 선택', EXCHANGE: '카드 교환', PLAY: '카드 내기', DRAGON: '용 카드 처리', END: '경기 종료'};
         const teams = {A: 'A팀', B: 'B팀'};
         const callLabels = {grand: '라지 티츄', tichu: '티츄'};
+        const submissionLabel = '제출';
         const suits = {
             별: ['star', '★'], 하트: ['heart', '♥'], 번개: ['bolt', ''], 구름: ['cloud', '☁'],
             빨강: ['heart', '◆'], 초록: ['dragon', '●'], 파랑: ['cloud', '●'], 검정: ['', '◆'],
@@ -726,7 +727,7 @@
             combination.hidden = !last;
             combination.textContent = last ? getReplayCombination(last.cards) ?? '조합 확인 불가' : '';
             get('table').replaceChildren(last
-                ? move(playerLabel(last.by, frame.seats[last.by].call), sortedCards(last.cards), true, '마지막으로 낸 카드')
+                ? move(playerLabel(last.by, frame.seats[last.by].call), sortedCards(last.cards), true)
                 : element('p', 'replay-board-note text-sm', '테이블이 비어 있습니다.'));
             if (enhancedReplay) return;
             const prior = frame.plays.slice(0, -1);
@@ -861,7 +862,7 @@
         function sceneActionLabel(action) {
             if (action.call) return action.call === 'grand' ? '라지 티츄 선언' : '스몰 티츄 선언';
             if (!action.cards.length) return '패스';
-            return '카드 냄 ' + (getReplayCombination(action.cards) ?? action.cards.length + '장');
+            return submissionLabel + ' ' + (getReplayCombination(action.cards) ?? action.cards.length + '장');
         }
 
         function scrollPlaybackStart() {
@@ -905,7 +906,7 @@
                     identity.append(team, element('span', 'replay-recent-name min-w-0 truncate text-xs font-bold', actor.name));
                     const summary = element('span', 'mt-1 flex items-center gap-1 text-xs');
                     const played = Boolean(action.cards?.length);
-                    const label = played ? '카드 냄' : sceneActionLabel(action);
+                    const label = played ? submissionLabel : sceneActionLabel(action);
                     const badge = element('span', played ? 'replay-recent-play shrink-0' : 'truncate', label);
                     if (!action.call && !played) badge.className = 'replay-pass-label shrink-0';
                     if (action.call) {
