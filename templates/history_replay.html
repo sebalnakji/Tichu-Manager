@@ -238,9 +238,66 @@
         .replay-seat-grid > :nth-child(4) { grid-area: 2 / 1; }
     }
     #replay-position { accent-color: var(--replay-accent); }
+    .replay-round-select { display: none; }
+    @media (max-width: 639px) {
+        .replay-page { scroll-padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
+        .replay-shell { padding: 0 .75rem calc(9.25rem + env(safe-area-inset-bottom)); }
+        .replay-header { padding: .5rem 0 .35rem; }
+        .replay-progress { margin-bottom: .6rem; padding: .5rem .65rem; }
+        .replay-progress > div { gap: .4rem; }
+        #replay-phase { font-size: .8rem; }
+        #replay-round { display: none; }
+        .replay-round-select {
+            display: block;
+            max-width: 7rem;
+            border-radius: .65rem;
+            padding: 0 .3rem;
+            font-size: .85rem;
+            font-weight: 800;
+        }
+        #replay-perspective-row { margin: 0 0 .6rem; }
+        .replay-board { padding: .65rem .75rem; margin-bottom: .6rem; }
+        #replay-table-pass:not([hidden]) {
+            border-top: 1px solid #408372;
+            padding-top: .45rem;
+        }
+        :is(#replay-turn, #replay-fixed-hand) .replay-cards {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 2.45rem));
+        }
+        :is(#replay-turn, #replay-fixed-hand) .replay-card { width: 100%; padding-inline: .15rem; }
+        #replay-previous-turn { padding: 0 .75rem; }
+        #replay-previous-turn-title { min-height: 44px; padding-block: .75rem; }
+        #replay-previous-turn-body { padding-bottom: .75rem; }
+        #replay-start { margin: .6rem 0 0; font-size: .75rem; }
+        .replay-controls {
+            position: fixed;
+            z-index: 5;
+            inset-inline: 0;
+            bottom: 0;
+            max-width: 430px;
+            margin: 0 auto;
+            padding: .65rem .75rem calc(.75rem + env(safe-area-inset-bottom));
+            border-radius: 1rem 1rem 0 0;
+            box-shadow: 0 -8px 25px #0003;
+        }
+        .replay-controls #replay-position { display: block; height: 1.65rem; margin: 0; }
+        .replay-control-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1.45fr 1fr auto;
+            gap: .4rem;
+        }
+        .replay-control-buttons .replay-button { min-height: 48px; padding-inline: .4rem; }
+        .replay-speed-label { display: none; }
+        #replay-play { background: #4f46e5; border-color: #818cf8; color: white; }
+    }
+    .replay-shell :is(button, select, summary, input):focus-visible {
+        outline: 2px solid var(--replay-accent);
+        outline-offset: 2px;
+    }
 </style>
 <div class="replay-page fixed inset-0 overflow-y-auto">
-    <div class="max-w-2xl mx-auto px-4 pb-8">
+    <div class="replay-shell max-w-2xl mx-auto px-4 pb-8">
         <header class="replay-header pt-6 pb-4">
             <a id="replay-back" href="/history/{{ match_id }}" class="replay-back" aria-label="경기 기록으로 돌아가기">
                 <span class="replay-back-icon" aria-hidden="true"><span class="replay-back-arrow"></span></span>
@@ -258,34 +315,35 @@
 
         <div id="replay-content" hidden>
             <p id="replay-start" class="mb-3 text-sm replay-muted" hidden></p>
-            <section aria-label="재생 제어" class="replay-panel rounded-2xl p-3 mb-3">
+            <section id="replay-controls" aria-label="재생 제어" class="replay-controls replay-panel rounded-2xl p-3 mb-3">
                 <div class="flex justify-between gap-3 text-sm">
                     <label for="replay-position" class="font-bold">재생 위치</label>
                     <span id="replay-time" class="tabular-nums"></span>
                 </div>
                 <input type="range" id="replay-position" min="0" value="0" class="w-full h-6 my-1">
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="replay-control-buttons flex flex-wrap items-center gap-2">
                     <button id="replay-prev" class="replay-button rounded-lg px-3 py-2" type="button">이전</button>
                     <button id="replay-play" class="replay-button rounded-lg px-4 py-2 font-bold" type="button">재생</button>
                     <button id="replay-next" class="replay-button rounded-lg px-3 py-2" type="button">다음</button>
-                    <label class="ml-auto text-sm">속도
-                        <select id="replay-speed" class="replay-button rounded-lg px-2 py-2">
+                    <label class="ml-auto text-sm"><span class="replay-speed-label">속도</span>
+                        <select id="replay-speed" aria-label="재생 속도" class="replay-button rounded-lg px-2 py-2">
                             <option value="1">1×</option>
                             <option value="2">2×</option>
                             <option value="5">5×</option>
                         </select>
                     </label>
                 </div>
-                <div class="mt-2 flex items-center gap-2">
+                <div id="replay-perspective-row" class="mt-2 flex items-center gap-2">
                     <label for="replay-perspective" class="shrink-0 text-sm font-bold">시점</label>
                     <select id="replay-perspective" class="replay-button min-w-0 flex-1 rounded-lg px-2 py-2 text-sm">
                         <option value="">기본</option>
                     </select>
                 </div>
             </section>
-            <section aria-label="경기 진행" class="replay-panel rounded-2xl p-4 mb-3">
+            <section aria-label="경기 진행" class="replay-progress replay-panel rounded-2xl p-4 mb-3">
                 <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                     <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <select id="replay-round-select" aria-label="라운드 이동" class="replay-round-select replay-button"></select>
                         <span id="replay-round" class="replay-muted text-sm font-bold"></span>
                         <span id="replay-phase" class="font-black"></span>
                     </p>
@@ -312,11 +370,11 @@
                 </section>
 
                 <section aria-label="현재 차례 손패" id="replay-turn" hidden></section>
-                <section aria-labelledby="replay-previous-turn-title" id="replay-previous-turn"
-                         class="replay-panel rounded-2xl p-3 mt-3" hidden>
-                    <h2 id="replay-previous-turn-title" class="replay-muted font-bold text-xs mb-1">이전 차례</h2>
+                <details aria-labelledby="replay-previous-turn-title" id="replay-previous-turn"
+                         class="replay-panel rounded-2xl p-3 mt-3" hidden open>
+                    <summary id="replay-previous-turn-title" class="cursor-pointer font-bold text-sm">이전 차례</summary>
                     <div id="replay-previous-turn-body"></div>
-                </section>
+                </details>
                 <section aria-label="네 선수의 손패와 카드 교환" id="replay-exchange" hidden>
                     <div id="replay-hands" class="replay-seat-grid grid sm:grid-cols-2 gap-3"></div>
                 </section>
@@ -362,6 +420,9 @@
         const position = get('position');
         const toggle = get('play');
         const perspective = get('perspective');
+        const roundSelect = get('round-select');
+        const mobileLayout = matchMedia('(max-width: 639px)');
+        const roundStarts = new Map();
         const phases = {LATI: '라지 티츄', EXCHANGE: '카드 교환', PLAY: '카드 내기', DRAGON: '용 카드 처리', END: '경기 종료'};
         const teams = {A: 'A팀', B: 'B팀'};
         const callLabels = {grand: '라지 티츄', tichu: '티츄'};
@@ -673,10 +734,26 @@
             return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
         }
 
+        function arrangeControls() {
+            const content = get('content');
+            const controls = get('controls');
+            const perspectiveRow = get('perspective-row');
+            const start = get('start');
+            if (mobileLayout.matches) {
+                get('overview').before(perspectiveRow);
+                content.append(start, controls);
+            } else {
+                content.prepend(start, controls);
+                controls.append(perspectiveRow);
+            }
+            get('previous-turn').open = !mobileLayout.matches;
+        }
+
         function showFrame(nextIndex) {
             index = Math.max(0, Math.min(nextIndex, frames.length - 1));
             const frame = frames[index];
             position.value = index;
+            if (roundSelect.value !== String(frame.round)) roundSelect.value = frame.round;
             get('time').textContent = time(frame.at_ms) + ' / ' + time(frames.at(-1).at_ms);
             const phase = frame.exchangeRecap ? '카드 교환 결과' : (phases[frame.phase] ?? '진행');
             get('round').textContent = frame.phase === 'END' ? '' : frame.round + '라운드';
@@ -733,8 +810,17 @@
         });
         position.addEventListener('input', () => { pause(); showFrame(Number(position.value)); });
         perspective.addEventListener('change', () => showFrame(index));
+        roundSelect.addEventListener('change', () => {
+            const firstFrame = roundStarts.get(roundSelect.value);
+            if (firstFrame === undefined) return;
+            pause();
+            showFrame(firstFrame);
+            get('content').closest('.replay-page').scrollTop = 0;
+        });
         get('prev').addEventListener('click', () => { pause(); showFrame(index - 1); });
         get('next').addEventListener('click', () => { pause(); showFrame(index + 1); });
+        mobileLayout.addEventListener('change', arrangeControls);
+        arrangeControls();
 
         async function load() {
             try {
@@ -746,6 +832,11 @@
                 seatOrder = clockwiseSeats(players);
                 ({frames, exchangesByRound} = prepareReplayExchangePlayback(archive.frames));
                 turnHistory = getReplayTurnHistory(frames);
+                frames.forEach((frame, i) => {
+                    const round = String(frame.round);
+                    if (!roundStarts.has(round)) roundStarts.set(round, i);
+                });
+                roundSelect.replaceChildren(...[...roundStarts.keys()].map(round => new Option(round + '라운드', round)));
                 perspective.replaceChildren(new Option('기본', ''), ...seatOrder.map(i => {
                     const player = players[i];
                     return new Option(teams[player.team] + ' ' + player.name, String(i));
