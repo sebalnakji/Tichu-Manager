@@ -151,6 +151,10 @@
         color: var(--replay-teammate);
         font-weight: 700;
     }
+    @media (min-width: 640px) {
+        .replay-seat-grid > :nth-child(3) { grid-area: 2 / 2; }
+        .replay-seat-grid > :nth-child(4) { grid-area: 2 / 1; }
+    }
     #replay-position { accent-color: var(--replay-accent); }
 </style>
 <div class="replay-page fixed inset-0 overflow-y-auto">
@@ -211,11 +215,11 @@
 
             <section aria-label="현재 차례 손패" id="replay-turn" hidden></section>
             <section aria-label="네 선수의 손패와 카드 교환" id="replay-exchange" hidden>
-                <div id="replay-hands" class="grid sm:grid-cols-2 gap-3"></div>
+                <div id="replay-hands" class="replay-seat-grid grid sm:grid-cols-2 gap-3"></div>
             </section>
             <details id="replay-exchange-history" class="replay-panel rounded-2xl p-3 mt-3" hidden>
                 <summary class="cursor-pointer py-1 text-sm font-bold">이번 라운드 카드 교환 내역</summary>
-                <div id="replay-exchange-history-players" class="grid sm:grid-cols-2 gap-3 mt-2"></div>
+                <div id="replay-exchange-history-players" class="replay-seat-grid grid sm:grid-cols-2 gap-3 mt-2"></div>
             </details>
             <section aria-label="가져간 카드" id="replay-captures" class="replay-panel rounded-2xl p-3 mt-3 space-y-2" hidden></section>
         </div>
@@ -246,13 +250,23 @@
         };
         const cardRanks = ['개', '참새', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '봉황', '용'];
         const cardSuits = Object.keys(suits);
-        let players, frames, exchangesByRound, index = 0, timer;
+        let players, seatOrder, frames, exchangesByRound, index = 0, timer;
 
         function element(tag, classes, text) {
             const node = document.createElement(tag);
             node.className = classes;
             if (text !== undefined) node.textContent = text;
             return node;
+        }
+
+        function clockwiseSeats(roster) {
+            const seats = roster.map((_, i) => i);
+            const partner = roster.findIndex((player, i) => i !== 0 && player.team === roster[0].team);
+            const opponents = seats.filter(i => roster[i].team !== roster[0].team);
+            // Preserve the roster's opponent order when an older replay groups teammates together.
+            return partner !== -1 && opponents.length === 2
+                ? [0, opponents[0], partner, opponents[1]]
+                : seats;
         }
 
         function playerLabel(playerIndex, call) {
@@ -387,10 +401,10 @@
             history.dataset.round = frame.round;
             history.dataset.calls = calls;
             const exchanges = visibleReplayExchanges(events, index);
-            get('exchange-history-players').replaceChildren(...frame.seats.map((seat, i) => {
+            get('exchange-history-players').replaceChildren(...seatOrder.map(i => {
                 const panel = element('article', 'replay-panel rounded-xl p-3');
                 const heading = element('h2', 'font-black break-words');
-                heading.append(playerLabel(i, seat.call));
+                heading.append(playerLabel(i, frame.seats[i].call));
                 panel.append(heading, exchangeGroups(i, exchanges, frame.seats));
                 return panel;
             }));
@@ -450,7 +464,7 @@
             get('exchange').hidden = !preparing;
             if (preparing) {
                 const exchanges = visibleReplayExchanges(exchangeEvents, index);
-                get('hands').replaceChildren(...frame.seats.map((_, i) => makeHand(i, frame.seats, '', exchanges)));
+                get('hands').replaceChildren(...seatOrder.map(i => makeHand(i, frame.seats, '', exchanges)));
             }
             const turn = get('turn');
             const dragon = frame.phase === 'DRAGON' && frame.dragon !== null;
@@ -515,6 +529,7 @@
                 if (!response.ok) throw new Error('리플레이를 불러올 수 없습니다.');
                 const archive = await response.json();
                 players = archive.players;
+                seatOrder = clockwiseSeats(players);
                 ({frames, exchangesByRound} = prepareReplayExchangePlayback(archive.frames));
                 delete get('exchange-history').dataset.round;
                 const first = frames[0];
