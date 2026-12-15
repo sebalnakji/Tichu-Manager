@@ -146,9 +146,12 @@
 
             <section aria-label="현재 차례 손패" id="replay-turn" hidden></section>
             <section aria-label="네 선수의 손패와 카드 교환" id="replay-exchange" hidden>
-                <p id="replay-exchange-note" class="mb-2 text-sm replay-muted" hidden></p>
                 <div id="replay-hands" class="grid sm:grid-cols-2 gap-3"></div>
             </section>
+            <details id="replay-exchange-history" class="replay-panel rounded-2xl p-3 mt-3" hidden>
+                <summary class="cursor-pointer py-1 text-sm font-bold">이번 라운드 카드 교환 내역</summary>
+                <div id="replay-exchange-history-players" class="grid sm:grid-cols-2 gap-3 mt-2"></div>
+            </details>
             <section aria-label="가져간 카드" id="replay-captures" class="replay-panel rounded-2xl p-3 mt-3 space-y-2" hidden></section>
         </div>
     </div>
@@ -156,6 +159,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<script src="/static/js/tichube-replay-exchanges.js"></script>
 <script>
     (() => {
         const matchId = {{ match_id }};
@@ -174,8 +178,7 @@
         const specials = {
             개: ['dog', '🐕'], 참새: ['sparrow', '🐦'], 봉황: ['phoenix', '🐦‍🔥'], 용: ['dragon', '🐉'],
         };
-        let players, frames, index = 0, timer;
-        const exchangesByRound = new Map();
+        let players, frames, exchangesByRound, index = 0, timer;
 
         function element(tag, classes, text) {
             const node = document.createElement(tag);
@@ -212,9 +215,9 @@
         }
 
         function exchangeList(label, events, playerKey) {
-            if (!events.length) return null;
             const group = element('div', 'space-y-1 min-w-0');
             group.append(element('h3', 'font-bold text-xs replay-muted', label));
+            if (!events.length) group.append(element('p', 'text-xs replay-muted', '기록 없음'));
             for (const exchange of events) {
                 const row = element('div', 'replay-exchange-row');
                 row.append(playingCard(exchange.card), element('span', 'text-xs break-words',
@@ -224,7 +227,16 @@
             return group;
         }
 
-        function makeHand(playerIndex, seat, turnLabel = '', exchanges = []) {
+        function exchangeGroups(playerIndex, exchanges) {
+            const history = element('div', 'grid grid-cols-2 gap-2 mt-3');
+            history.append(
+                exchangeList('보낸 카드', exchanges.filter(event => event.sender === playerIndex), 'receiver'),
+                exchangeList('받은 카드', exchanges.filter(event => event.receiver === playerIndex), 'sender')
+            );
+            return history;
+        }
+
+        function makeHand(playerIndex, seat, turnLabel = '', exchanges = null) {
             const player = players[playerIndex];
             const panel = element('article', 'replay-panel rounded-2xl p-3' + (turnLabel ? ' replay-turn' : ''));
             if (turnLabel) panel.append(element('p', 'replay-muted font-bold text-xs mb-1', turnLabel));
@@ -240,15 +252,26 @@
             hand.append(seat.hand?.length ? cardList(seat.hand) :
                 element('p', 'replay-muted text-sm', seat.hand ? '남은 카드 없음' : '손패 기록 없음'));
             panel.append(hand);
-            const sent = exchangeList('보낸 카드', exchanges.filter(event => event.sender === playerIndex), 'receiver');
-            const received = exchangeList('받은 카드', exchanges.filter(event => event.receiver === playerIndex), 'sender');
-            if (sent || received) {
-                const history = element('div', 'grid grid-cols-2 gap-2 mt-3');
-                if (sent) history.append(sent);
-                if (received) history.append(received);
-                panel.append(history);
-            }
+            if (exchanges) panel.append(exchangeGroups(playerIndex, exchanges));
             return panel;
+        }
+
+        function showExchangeHistory(frame, events, playing) {
+            const history = get('exchange-history');
+            history.hidden = !playing || !events.length;
+            if (history.hidden) {
+                history.open = false;
+                return;
+            }
+            if (history.dataset.round === String(frame.round)) return;
+            history.open = false;
+            history.dataset.round = frame.round;
+            const exchanges = visibleReplayExchanges(events, index);
+            get('exchange-history-players').replaceChildren(...players.map((player, i) => {
+                const panel = element('article', 'replay-panel rounded-xl p-3');
+                panel.append(element('h2', 'font-black break-words', player.name), exchangeGroups(i, exchanges));
+                return panel;
+            }));
         }
 
         function move(label, cards, large = false) {
@@ -297,11 +320,10 @@
 
             showTable(frame);
             const preparing = frame.phase === 'LATI' || frame.phase === 'EXCHANGE';
+            const exchangeEvents = exchangesByRound.get(frame.round);
             get('exchange').hidden = !preparing;
             if (preparing) {
-                const exchanges = (exchangesByRound.get(frame.round) ?? []).filter(event => event.frame <= index);
-                get('exchange-note').hidden = frame.phase !== 'EXCHANGE' || exchanges.length > 0;
-                get('exchange-note').textContent = '이 시점에 기록된 카드 교환이 없습니다.';
+                const exchanges = visibleReplayExchanges(exchangeEvents, index);
                 get('hands').replaceChildren(...frame.seats.map((seat, i) => makeHand(i, seat, '', exchanges)));
             }
             const turn = get('turn');
@@ -313,6 +335,7 @@
                     ? element('p', 'replay-panel replay-muted rounded-2xl p-3 text-sm', '현재 차례 기록이 없습니다.')
                     : makeHand(actor, frame.seats[actor], dragon ? '용 카드를 넘길 차례' : '현재 차례'));
             }
+            showExchangeHistory(frame, exchangeEvents, !turn.hidden);
             const captures = get('captures');
             captures.hidden = !frame.captures.length;
             captures.replaceChildren(...frame.captures.map(event => move(players[event.by].name + ' · 가져간 카드', event.cards)));
@@ -329,8 +352,8 @@
         function advance() {
             if (index >= frames.length - 1) { pause(); return; }
             const frame = frames[index];
-            const gap = frame.exchangeRecap ? 850 : frames[index + 1].at_ms - frame.at_ms;
-            const delay = gap / Number(get('speed').value);
+            const delay = frame.exchangeRecap ? 1500 :
+                (frames[index + 1].at_ms - frame.at_ms) / Number(get('speed').value);
             timer = setTimeout(() => {
                 showFrame(index + 1);
                 advance();
@@ -365,21 +388,8 @@
                 if (!response.ok) throw new Error('리플레이를 불러올 수 없습니다.');
                 const archive = await response.json();
                 players = archive.players;
-                frames = archive.frames.flatMap((frame, i) => {
-                    const previous = archive.frames[i - 1];
-                    if (previous?.phase === 'EXCHANGE' && previous.round === frame.round &&
-                        frame.phase === 'PLAY' && frame.exchanges.length && !frame.plays.length) {
-                        // 첫 차례와 같은 프레임에 기록된 마지막 교환도 별도로 확인할 수 있다.
-                        return [{...frame, phase: 'EXCHANGE', exchangeRecap: true}, {...frame, exchanges: []}];
-                    }
-                    return [frame];
-                });
-                exchangesByRound.clear();
-                frames.forEach((frame, i) => {
-                    if (!frame.exchanges.length) return;
-                    if (!exchangesByRound.has(frame.round)) exchangesByRound.set(frame.round, []);
-                    exchangesByRound.get(frame.round).push(...frame.exchanges.map(event => ({...event, frame: i})));
-                });
+                ({frames, exchangesByRound} = prepareReplayExchangePlayback(archive.frames));
+                delete get('exchange-history').dataset.round;
                 const first = frames[0];
                 if (first.round > 1 || first.phase === 'PLAY') {
                     const phase = first.phase === 'PLAY' ? ' 카드 내기' : '';
