@@ -12,6 +12,8 @@
         --replay-text: #111827;
         --replay-muted: #4b5563;
         --replay-accent: #047857;
+        --replay-tichu: #a16207;
+        --replay-grand: #7e22ce;
         background: var(--replay-bg);
         color: var(--replay-text);
     }
@@ -24,6 +26,8 @@
         --replay-text: #f9fafb;
         --replay-muted: #cbd5e1;
         --replay-accent: #34d399;
+        --replay-tichu: #fcd34d;
+        --replay-grand: #c084fc;
     }
     .replay-panel { background: var(--replay-panel); border: 1px solid var(--replay-border); }
     .replay-muted { color: var(--replay-muted); }
@@ -36,12 +40,16 @@
     .replay-button { min-height: 44px; }
     .replay-turn { border-color: var(--replay-accent); }
     .replay-board {
+        --replay-tichu: #fde68a;
+        --replay-grand: #e9d5ff;
         color: #f0fdf4;
         background: radial-gradient(ellipse at top, #185949, #0b392f);
         border: 1px solid #2e7564;
     }
     .replay-board-note { color: #d1fae5; }
     .replay-board-previous { border-top: 1px solid #408372; }
+    .replay-player-name[data-call="tichu"] { color: var(--replay-tichu); }
+    .replay-player-name[data-call="grand"] { color: var(--replay-grand); }
     .replay-cards { display: flex; flex-wrap: wrap; gap: .3rem; }
     .replay-card {
         --card-ink: #344054;
@@ -170,6 +178,7 @@
         const toggle = get('play');
         const phases = {LATI: '라지 티츄', EXCHANGE: '카드 교환', PLAY: '카드 내기', DRAGON: '용 카드 처리', END: '경기 종료'};
         const teams = {A: 'A팀', B: 'B팀'};
+        const callLabels = {grand: '라지 티츄', tichu: '티츄'};
         const suits = {
             별: ['star', '★'], 하트: ['heart', '♥'], 번개: ['bolt', ''], 구름: ['cloud', '☁'],
             빨강: ['heart', '◆'], 초록: ['dragon', '●'], 파랑: ['cloud', '●'], 검정: ['', '◆'],
@@ -187,6 +196,15 @@
             node.className = classes;
             if (text !== undefined) node.textContent = text;
             return node;
+        }
+
+        function playerName(playerIndex, call) {
+            const name = element('span', 'replay-player-name', players[playerIndex].name);
+            if (callLabels[call]) {
+                name.dataset.call = call;
+                name.title = callLabels[call];
+            }
+            return name;
         }
 
         function playingCard(label) {
@@ -231,37 +249,51 @@
             return ordered.map(entry => entry.card);
         }
 
-        function exchangeList(label, events, playerKey) {
+        function exchangeList(label, events, playerKey, team, seats) {
             const group = element('div', 'space-y-1 min-w-0');
             group.append(element('h3', 'font-bold text-xs replay-muted', label));
             if (!events.length) group.append(element('p', 'text-xs replay-muted', '기록 없음'));
-            for (const exchange of events) {
+            const ordered = events.map(event => {
+                const playerIndex = event[playerKey];
+                return {playerIndex, teammate: players[playerIndex].team === team, card: event.card};
+            });
+            ordered.sort((left, right) => Number(right.teammate) - Number(left.teammate) ||
+                left.playerIndex - right.playerIndex);
+            for (const exchange of ordered) {
+                const playerIndex = exchange.playerIndex;
                 const row = element('div', 'replay-exchange-row');
-                row.append(playingCard(exchange.card), element('span', 'text-xs break-words',
-                    players[exchange[playerKey]].name + (exchange.card ? '' : ' · 카드 미기록')));
+                const description = element('span', 'text-xs break-words');
+                description.append(playerName(playerIndex, seats[playerIndex].call));
+                if (exchange.teammate) description.append(' · 팀원');
+                if (!exchange.card) description.append(' · 카드 미기록');
+                row.append(playingCard(exchange.card), description);
                 group.append(row);
             }
             return group;
         }
 
-        function exchangeGroups(playerIndex, exchanges) {
+        function exchangeGroups(playerIndex, exchanges, seats) {
             const history = element('div', 'grid grid-cols-2 gap-2 mt-3');
+            const team = players[playerIndex].team;
             history.append(
-                exchangeList('보낸 카드', exchanges.filter(event => event.sender === playerIndex), 'receiver'),
-                exchangeList('받은 카드', exchanges.filter(event => event.receiver === playerIndex), 'sender')
+                exchangeList('보낸 카드', exchanges.filter(event => event.sender === playerIndex), 'receiver', team, seats),
+                exchangeList('받은 카드', exchanges.filter(event => event.receiver === playerIndex), 'sender', team, seats)
             );
             return history;
         }
 
-        function makeHand(playerIndex, seat, turnLabel = '', exchanges = null) {
+        function makeHand(playerIndex, seats, turnLabel = '', exchanges = null) {
             const player = players[playerIndex];
+            const seat = seats[playerIndex];
             const panel = element('article', 'replay-panel rounded-2xl p-3' + (turnLabel ? ' replay-turn' : ''));
             if (turnLabel) panel.append(element('p', 'replay-muted font-bold text-xs mb-1', turnLabel));
-            panel.append(element('h2', 'font-black break-words', player.name + ' · ' + teams[player.team]));
+            const heading = element('h2', 'font-black break-words');
+            heading.append(playerName(playerIndex, seat.call), ' · ' + teams[player.team]);
+            panel.append(heading);
             const info = [
                 seat.passed ? '패스' : '',
                 seat.rank === null ? '' : seat.rank + '위',
-                seat.call === 'grand' ? '라지 티츄' : seat.call === 'tichu' ? '스몰 티츄' : '',
+                callLabels[seat.call],
             ].filter(Boolean).join(' · ');
             if (info) panel.append(element('p', 'replay-muted text-sm mt-1', info));
 
@@ -269,7 +301,7 @@
             hand.append(seat.hand?.length ? cardList(sortedCards(seat.hand)) :
                 element('p', 'replay-muted text-sm', seat.hand ? '남은 카드 없음' : '손패 기록 없음'));
             panel.append(hand);
-            if (exchanges) panel.append(exchangeGroups(playerIndex, exchanges));
+            if (exchanges) panel.append(exchangeGroups(playerIndex, exchanges, seats));
             return panel;
         }
 
@@ -280,20 +312,27 @@
                 history.open = false;
                 return;
             }
-            if (history.dataset.round === String(frame.round)) return;
-            history.open = false;
+            const roundChanged = history.dataset.round !== String(frame.round);
+            const calls = frame.seats.map(seat => seat.call).join(':');
+            if (!roundChanged && history.dataset.calls === calls) return;
+            if (roundChanged) history.open = false;
             history.dataset.round = frame.round;
+            history.dataset.calls = calls;
             const exchanges = visibleReplayExchanges(events, index);
-            get('exchange-history-players').replaceChildren(...players.map((player, i) => {
+            get('exchange-history-players').replaceChildren(...frame.seats.map((seat, i) => {
                 const panel = element('article', 'replay-panel rounded-xl p-3');
-                panel.append(element('h2', 'font-black break-words', player.name), exchangeGroups(i, exchanges));
+                const heading = element('h2', 'font-black break-words');
+                heading.append(playerName(i, seat.call));
+                panel.append(heading, exchangeGroups(i, exchanges, frame.seats));
                 return panel;
             }));
         }
 
-        function move(label, cards, large = false) {
+        function move(name, cards, large = false, suffix = '') {
             const row = element('div', 'space-y-1');
-            row.append(element('p', 'font-bold text-sm break-words', label), cardList(cards, large));
+            const label = element('p', 'font-bold text-sm break-words');
+            label.append(name, suffix);
+            row.append(label, cardList(cards, large));
             return row;
         }
 
@@ -307,13 +346,13 @@
             }
             const last = frame.plays.at(-1);
             get('table').replaceChildren(last
-                ? move(players[last.by].name + ' · 마지막으로 낸 카드', sortedCards(last.cards), true)
+                ? move(playerName(last.by, frame.seats[last.by].call), sortedCards(last.cards), true, ' · 마지막으로 낸 카드')
                 : element('p', 'replay-board-note text-sm', '테이블이 비어 있습니다.'));
             const prior = frame.plays.slice(0, -1);
             earlier.hidden = !prior.length;
             if (earlier.hidden) earlier.open = false;
             get('earlier-cards').replaceChildren(
-                ...prior.map(play => move(players[play.by].name, sortedCards(play.cards)))
+                ...prior.map(play => move(playerName(play.by, frame.seats[play.by].call), sortedCards(play.cards)))
             );
         }
 
@@ -341,7 +380,7 @@
             get('exchange').hidden = !preparing;
             if (preparing) {
                 const exchanges = visibleReplayExchanges(exchangeEvents, index);
-                get('hands').replaceChildren(...frame.seats.map((seat, i) => makeHand(i, seat, '', exchanges)));
+                get('hands').replaceChildren(...frame.seats.map((_, i) => makeHand(i, frame.seats, '', exchanges)));
             }
             const turn = get('turn');
             const dragon = frame.phase === 'DRAGON' && frame.dragon !== null;
@@ -350,12 +389,14 @@
             if (!turn.hidden) {
                 turn.replaceChildren(actor === null
                     ? element('p', 'replay-panel replay-muted rounded-2xl p-3 text-sm', '현재 차례 기록이 없습니다.')
-                    : makeHand(actor, frame.seats[actor], dragon ? '용 카드를 넘길 차례' : '현재 차례'));
+                    : makeHand(actor, frame.seats, dragon ? '용 카드를 넘길 차례' : '현재 차례'));
             }
             showExchangeHistory(frame, exchangeEvents, !turn.hidden);
             const captures = get('captures');
             captures.hidden = !frame.captures.length;
-            captures.replaceChildren(...frame.captures.map(event => move(players[event.by].name + ' · 가져간 카드', event.cards)));
+            captures.replaceChildren(...frame.captures.map(event =>
+                move(playerName(event.by, frame.seats[event.by].call), event.cards, false, ' · 가져간 카드')
+            ));
             get('prev').disabled = index === 0;
             get('next').disabled = index === frames.length - 1;
         }
