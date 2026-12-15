@@ -178,9 +178,8 @@
         const specials = {
             개: ['dog', '🐕'], 참새: ['sparrow', '🐦'], 봉황: ['phoenix', '🐦‍🔥'], 용: ['dragon', '🐉'],
         };
-        const handRanks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
-        const handSuits = Object.keys(suits);
-        const handSpecials = Object.keys(specials);
+        const cardRanks = ['개', '참새', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '봉황', '용'];
+        const cardSuits = Object.keys(suits);
         let players, frames, exchangesByRound, index = 0, timer;
 
         function element(tag, classes, text) {
@@ -217,16 +216,15 @@
             return list;
         }
 
-        function sortedHand(cards) {
+        function sortedCards(cards) {
             const ordered = cards.map(card => {
                 const [suit, face] = card.split(' ');
-                const rank = handRanks.indexOf(face ?? suit);
-                const suitIndex = handSuits.indexOf(suit);
-                const special = handSpecials.indexOf(card);
+                const rank = cardRanks.indexOf(face ?? suit);
+                const suitIndex = cardSuits.indexOf(suit);
                 return {
                     card,
-                    rank: rank >= 0 ? rank : handRanks.length + (special >= 0 ? special : handSpecials.length),
-                    suit: suitIndex >= 0 ? suitIndex : handSuits.length,
+                    rank: rank >= 0 ? rank : cardRanks.length,
+                    suit: suitIndex >= 0 ? suitIndex : cardSuits.length,
                 };
             });
             ordered.sort((left, right) => left.rank - right.rank || left.suit - right.suit);
@@ -268,7 +266,7 @@
             if (info) panel.append(element('p', 'replay-muted text-sm mt-1', info));
 
             const hand = element('div', 'mt-2');
-            hand.append(seat.hand?.length ? cardList(sortedHand(seat.hand)) :
+            hand.append(seat.hand?.length ? cardList(sortedCards(seat.hand)) :
                 element('p', 'replay-muted text-sm', seat.hand ? '남은 카드 없음' : '손패 기록 없음'));
             panel.append(hand);
             if (exchanges) panel.append(exchangeGroups(playerIndex, exchanges));
@@ -309,13 +307,13 @@
             }
             const last = frame.plays.at(-1);
             get('table').replaceChildren(last
-                ? move(players[last.by].name + ' · 마지막으로 낸 카드', last.cards, true)
+                ? move(players[last.by].name + ' · 마지막으로 낸 카드', sortedCards(last.cards), true)
                 : element('p', 'replay-board-note text-sm', '테이블이 비어 있습니다.'));
             const prior = frame.plays.slice(0, -1);
             earlier.hidden = !prior.length;
             if (earlier.hidden) earlier.open = false;
             get('earlier-cards').replaceChildren(
-                ...prior.map(play => move(players[play.by].name, play.cards))
+                ...prior.map(play => move(players[play.by].name, sortedCards(play.cards)))
             );
         }
 
