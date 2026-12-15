@@ -259,6 +259,36 @@
         color: var(--replay-teammate);
         font-weight: 700;
     }
+    .replay-scene-button, .replay-exchange-seat { min-width: 0; }
+    .replay-scene-button[aria-current="true"],
+    .replay-exchange-seat[aria-pressed="true"] {
+        border-color: var(--replay-accent);
+        color: var(--replay-accent);
+        font-weight: 800;
+    }
+    .replay-recent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .replay-seat-picker:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .replay-scene-dialog {
+        position: fixed;
+        width: min(calc(100% - 1.5rem), 34rem);
+        max-height: min(80vh, 40rem);
+        max-height: min(80dvh, 40rem);
+        margin: auto;
+        padding: 0;
+        border-radius: 1rem;
+        color: var(--replay-text);
+    }
+    .replay-scene-dialog::backdrop { background: #050510a6; }
+    .replay-scene-dialog-header {
+        position: sticky;
+        z-index: 1;
+        top: 0;
+        padding: .75rem;
+        background: var(--replay-panel);
+        border-bottom: 1px solid var(--replay-border);
+    }
+    .replay-scene-list { padding: .5rem .75rem .75rem; }
+    .replay-scene-list > li + li { margin-top: .35rem; }
     @media (min-width: 640px) {
         .replay-seat-grid > :nth-child(3) { grid-area: 2 / 2; }
         .replay-seat-grid > :nth-child(4) { grid-area: 2 / 1; }
@@ -282,6 +312,21 @@
             font-weight: 800;
         }
         #replay-perspective-row { margin: 0 0 .6rem; }
+        .replay-header[data-compact-perspective] {
+            grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+            gap: .35rem;
+        }
+        .replay-header[data-compact-perspective] #replay-perspective-row {
+            justify-self: end;
+            width: min(100%, 7rem);
+            margin: 0;
+            gap: .25rem;
+        }
+        .replay-header[data-compact-perspective] label { font-size: .75rem; }
+        .replay-header[data-compact-perspective] #replay-perspective {
+            padding-inline: .2rem;
+            text-overflow: ellipsis;
+        }
         .replay-board { padding: .65rem .75rem; margin-bottom: .6rem; }
         #replay-table-pass:not([hidden]) {
             border-top: 1px solid #408372;
@@ -316,6 +361,14 @@
         .replay-control-buttons .replay-button { min-height: 48px; padding-inline: .4rem; }
         .replay-speed-label { display: none; }
         #replay-play { background: #4f46e5; border-color: #818cf8; color: white; }
+        .replay-scene-dialog {
+            inset: auto 0 0;
+            width: min(100%, 430px);
+            max-width: 100%;
+            margin: 0 auto;
+            padding-bottom: env(safe-area-inset-bottom);
+            border-radius: 1rem 1rem 0 0;
+        }
     }
     .replay-shell :is(button, select, summary, input):focus-visible {
         outline: 2px solid var(--replay-accent);
@@ -324,7 +377,7 @@
 </style>
 <div class="replay-page fixed inset-0 overflow-y-auto">
     <div class="replay-shell max-w-2xl mx-auto px-4 pb-8">
-        <header class="replay-header pt-6 pb-4">
+        <header id="replay-header" class="replay-header pt-6 pb-4">
             <a id="replay-back" href="/history/{{ match_id }}" class="replay-back" aria-label="경기 기록으로 돌아가기">
                 <span class="replay-back-icon" aria-hidden="true"><span class="replay-back-arrow"></span></span>
             </a>
@@ -342,8 +395,10 @@
         <div id="replay-content" hidden>
             <p id="replay-start" class="mb-3 text-sm replay-muted" hidden></p>
             <section id="replay-controls" aria-label="재생 제어" class="replay-controls replay-panel rounded-2xl p-3 mb-3">
-                <div class="flex justify-between gap-3 text-sm">
-                    <label for="replay-position" class="font-bold">재생 위치</label>
+                <div class="flex items-center justify-between gap-3 text-sm">
+                    <label id="replay-position-label" for="replay-position" class="font-bold">재생 위치</label>
+                    <button id="replay-scenes-open" class="replay-button rounded-lg px-3 font-bold" type="button"
+                            aria-haspopup="dialog" aria-controls="replay-scenes-dialog" hidden>행동 목록</button>
                     <span id="replay-time" class="tabular-nums"></span>
                 </div>
                 <input type="range" id="replay-position" min="0" value="0" class="w-full h-6 my-1">
@@ -396,6 +451,10 @@
                     </details>
                 </section>
 
+                <section aria-labelledby="replay-recent-title" id="replay-recent" class="mb-3" hidden>
+                    <h2 id="replay-recent-title" class="replay-muted mb-1 text-xs font-bold">최근 행동</h2>
+                    <div id="replay-recent-buttons" class="replay-recent-grid grid gap-1"></div>
+                </section>
                 <section aria-label="현재 차례 손패" id="replay-turn" hidden></section>
                 <details aria-labelledby="replay-previous-turn-title" id="replay-previous-turn"
                          class="replay-panel rounded-2xl p-3 mt-3" hidden open>
@@ -403,6 +462,8 @@
                     <div id="replay-previous-turn-body"></div>
                 </details>
                 <section aria-label="네 선수의 손패와 카드 교환" id="replay-exchange" hidden>
+                    <div id="replay-exchange-seat-picker" class="replay-seat-picker mb-2 gap-1" role="group"
+                         aria-label="교환 결과를 볼 선수" hidden></div>
                     <div id="replay-hands" class="replay-seat-grid grid sm:grid-cols-2 gap-3"></div>
                 </section>
                 <details id="replay-exchange-history" class="replay-panel rounded-2xl p-3 mt-3" hidden>
@@ -429,6 +490,21 @@
                     <div id="replay-fixed-captures-body"></div>
                 </section>
             </section>
+            <dialog id="replay-scenes-dialog" class="replay-scene-dialog replay-panel" aria-labelledby="replay-scenes-title">
+                <div class="replay-scene-dialog-header">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 id="replay-scenes-title" class="text-lg font-black">행동 목록</h2>
+                        <button id="replay-scenes-close" type="button" class="replay-button rounded-lg px-3 text-sm">닫기</button>
+                    </div>
+                    <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                        <select id="replay-scenes-round" class="replay-button rounded-lg px-2"
+                                aria-label="행동 목록 라운드"></select>
+                        <button id="replay-scenes-start" type="button" class="replay-button rounded-lg px-2">라운드 처음</button>
+                        <button id="replay-scenes-exchange" type="button" class="replay-button rounded-lg px-2" hidden>카드 교환 결과</button>
+                    </div>
+                </div>
+                <ul id="replay-scenes-list" class="replay-scene-list"></ul>
+            </dialog>
         </div>
     </div>
 </div>
@@ -437,6 +513,7 @@
 {% block extra_scripts %}
 <script src="/static/js/tichube-replay-exchanges.js?v=4"></script>
 <script src="/static/js/tichube-replay-turns.js?v=3"></script>
+<script src="/static/js/tichube-replay-navigation.js"></script>
 <script>
     (() => {
         const matchId = {{ match_id }};
@@ -450,7 +527,11 @@
         const page = get('content').closest('.replay-page');
         const roundSelect = get('round-select');
         const mobileLayout = matchMedia('(max-width: 639px)');
+        const sceneDialog = get('scenes-dialog');
+        const enhancedReplay = new URLSearchParams(location.search).get('layout') !== 'classic' &&
+            typeof buildReplayScenes === 'function' && typeof sceneDialog.showModal === 'function';
         const roundStarts = new Map();
+        const sceneViews = new Map();
         const phases = {LATI: '라지 티츄 선택', EXCHANGE: '카드 교환', PLAY: '카드 내기', DRAGON: '용 카드 처리', END: '경기 종료'};
         const teams = {A: 'A팀', B: 'B팀'};
         const callLabels = {grand: '라지 티츄', tichu: '티츄'};
@@ -466,6 +547,8 @@
         const cardSuits = Object.keys(suits);
         let players, seatOrder, frames, exchangesByRound, exchangeRecapsByRound, turnHistory, index = 0, timer;
         let shownPass = null;
+        let exchangeSeat = 0;
+        let exchangeSeatRound;
 
         function element(tag, classes, text) {
             const node = document.createElement(tag);
@@ -730,15 +813,30 @@
             if (captures) get('fixed-captures-body').replaceChildren(cardList(sortedCards(captures.cards)));
         }
 
+        function showPreparingHands(frame, exchangeEvents) {
+            const picker = get('exchange-seat-picker');
+            picker.hidden = !enhancedReplay || !mobileLayout.matches || !frame.exchangeRecap;
+            const exchanges = visibleReplayExchanges(exchangeEvents, index);
+            if (picker.hidden) {
+                get('hands').replaceChildren(...seatOrder.map(i => makeHand(i, frame.seats, '', exchanges)));
+                return;
+            }
+            if (exchangeSeatRound !== frame.round) {
+                exchangeSeatRound = frame.round;
+                exchangeSeat = seatOrder[0];
+            }
+            for (const button of picker.children) {
+                button.setAttribute('aria-pressed', String(Number(button.value) === exchangeSeat));
+            }
+            get('hands').replaceChildren(makeHand(exchangeSeat, frame.seats, '', exchanges));
+        }
+
         function showOverview(frame) {
             showTable(frame);
             const preparing = frame.phase === 'LATI' || frame.phase === 'EXCHANGE';
             const exchangeEvents = exchangesByRound.get(frame.round);
             get('exchange').hidden = !preparing;
-            if (preparing) {
-                const exchanges = visibleReplayExchanges(exchangeEvents, index);
-                get('hands').replaceChildren(...seatOrder.map(i => makeHand(i, frame.seats, '', exchanges)));
-            }
+            if (preparing) showPreparingHands(frame, exchangeEvents);
             const turn = get('turn');
             const dragon = frame.phase === 'DRAGON' && frame.dragon !== null;
             const actor = dragon ? frame.dragon : frame.turn;
@@ -766,6 +864,79 @@
             return perspective.value === '' ? null : Number(perspective.value);
         }
 
+        function sceneActionLabel(action) {
+            if (action.call) return action.call === 'grand' ? '라지 티츄 선언' : '스몰 티츄 선언';
+            if (!action.cards.length) return '패스';
+            return getReplayCombination(action.cards) ?? '카드 ' + action.cards.length + '장';
+        }
+
+        function sceneLabel(scene) {
+            if (scene.actions.length) {
+                return scene.actions.map(action => players[action.by].name + ' ' + sceneActionLabel(action)).join(', ');
+            }
+            if (scene.stage === 'exchangeRecap') return '카드 교환 결과';
+            if (scene.stage === 'last') return '마지막 장면';
+            return phases[scene.stage] ?? '기록된 장면';
+        }
+
+        function goToScene(target, scrollToTop = true) {
+            pause();
+            if (sceneDialog.open) sceneDialog.close();
+            showFrame(target);
+            if (scrollToTop) page.scrollTop = 0;
+        }
+
+        function showRecentScenes(frame, player) {
+            const panel = get('recent');
+            const anchor = player === null ? get('turn') : get('fixed-hand');
+            if (panel.parentNode !== anchor.parentNode) anchor.before(panel);
+            const actions = sceneViews.get(player).rounds.get(frame.round)?.actions ?? [];
+            const end = replaySceneAfter(actions, index);
+            const recent = actions.slice(Math.max(0, end - 3), end);
+            panel.hidden = !recent.length || (frame.phase !== 'PLAY' && frame.phase !== 'DRAGON');
+            if (panel.hidden) return;
+            const key = [player, ...recent.map(scene => scene.index)].join(':');
+            const buttons = get('recent-buttons');
+            if (buttons.dataset.scenes !== key) {
+                buttons.dataset.scenes = key;
+                buttons.replaceChildren(...recent.map(scene => {
+                    const action = scene.actions[0];
+                    const button = element('button', 'replay-scene-button replay-button rounded-lg px-2 py-1 text-left');
+                    button.type = 'button';
+                    button.value = scene.index;
+                    button.setAttribute('aria-label', sceneLabel(scene) + ' 장면으로 이동');
+                    const label = sceneActionLabel(action) + (scene.actions.length > 1 ? ' +' + (scene.actions.length - 1) : '');
+                    button.append(
+                        element('span', 'block truncate text-xs font-bold', players[action.by].name),
+                        element('span', 'replay-muted block truncate text-xs', label)
+                    );
+                    button.addEventListener('click', () => goToScene(scene.index));
+                    return button;
+                }));
+            }
+            for (const button of buttons.children) {
+                button.setAttribute('aria-current', String(Number(button.value) === index));
+            }
+        }
+
+        function fillSceneList() {
+            const round = Number(get('scenes-round').value);
+            const scenes = sceneViews.get(selectedPlayer()).rounds.get(round)?.steps ?? [];
+            get('scenes-exchange').hidden = !exchangeRecapsByRound.has(round);
+            get('scenes-list').replaceChildren(...scenes.map(scene => {
+                const row = element('li', '');
+                const button = element('button', 'replay-scene-button replay-button flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1 text-left text-sm');
+                button.type = 'button';
+                button.setAttribute('aria-current', String(scene.index === index));
+                button.append(element('span', 'min-w-0 break-words', sceneLabel(scene)),
+                    element('span', 'replay-muted shrink-0 tabular-nums text-xs', time(frames[scene.index].at_ms)));
+                button.addEventListener('click', () => goToScene(scene.index));
+                row.append(button);
+                return row;
+            }));
+            sceneDialog.scrollTop = 0;
+        }
+
         function showDeclaration(declaration) {
             const notice = get('call-announcement');
             notice.hidden = !declaration;
@@ -784,8 +955,12 @@
             const controls = get('controls');
             const perspectiveRow = get('perspective-row');
             const start = get('start');
+            const header = get('header');
+            const compactPerspective = enhancedReplay && mobileLayout.matches && Boolean(frames?.length);
+            header.toggleAttribute('data-compact-perspective', compactPerspective);
             if (mobileLayout.matches) {
-                get('call-announcement').before(perspectiveRow);
+                if (compactPerspective) header.append(perspectiveRow);
+                else get('call-announcement').before(perspectiveRow);
                 content.append(start, controls);
             } else {
                 content.prepend(start, controls);
@@ -818,8 +993,16 @@
             get('fixed').hidden = !fixed;
             if (fixed) showFixedPerspective(frame, player);
             else showOverview(frame);
-            get('prev').disabled = index === 0;
-            get('next').disabled = index === frames.length - 1;
+            if (enhancedReplay) {
+                showRecentScenes(frame, player);
+                const steps = sceneViews.get(player).steps;
+                get('prev').disabled = index <= steps[0].index;
+                get('next').disabled = index >= steps.at(-1).index;
+                position.setAttribute('aria-valuetext', `${frame.round}라운드 ${phase}, ${time(frame.at_ms)}`);
+            } else {
+                get('prev').disabled = index === 0;
+                get('next').disabled = index === frames.length - 1;
+            }
         }
 
         function pause() {
@@ -864,8 +1047,25 @@
             showFrame(firstFrame);
             page.scrollTop = 0;
         });
-        get('prev').addEventListener('click', () => { pause(); showFrame(index - 1); });
+        function stepScene(direction) {
+            const player = selectedPlayer();
+            const {steps} = sceneViews.get(player);
+            const target = direction === 1 ? steps[replaySceneAfter(steps, index)] : steps[replaySceneAfter(steps, index - 1) - 1];
+            if (!target) return;
+            const frame = frames[index];
+            const next = frames[target.index];
+            const reveal = frame.round !== next.round || frame.phase !== next.phase ||
+                frame.exchangeRecap || next.exchangeRecap || Boolean(replayDeclaration(next, player));
+            goToScene(target.index, reveal);
+        }
+
+        get('prev').addEventListener('click', () => {
+            if (enhancedReplay) { stepScene(-1); return; }
+            pause();
+            showFrame(index - 1);
+        });
         get('next').addEventListener('click', () => {
+            if (enhancedReplay) { stepScene(1); return; }
             pause();
             const frame = frames[index];
             const player = selectedPlayer();
@@ -875,7 +1075,29 @@
                 page.scrollTop = 0;
             }
         });
-        mobileLayout.addEventListener('change', arrangeControls);
+        if (enhancedReplay) {
+            const openScenes = get('scenes-open');
+            const scenesRound = get('scenes-round');
+            openScenes.hidden = false;
+            get('position-label').classList.add('sr-only');
+            get('fixed-action-title').textContent = '최근 행동 상세';
+            openScenes.addEventListener('click', () => {
+                pause();
+                scenesRound.value = frames[index].round;
+                fillSceneList();
+                sceneDialog.showModal();
+                sceneDialog.querySelector('[aria-current="true"]')?.scrollIntoView({block: 'nearest'});
+            });
+            get('scenes-close').addEventListener('click', () => sceneDialog.close());
+            sceneDialog.addEventListener('close', () => openScenes.focus({preventScroll: true}));
+            scenesRound.addEventListener('change', fillSceneList);
+            get('scenes-start').addEventListener('click', () => goToScene(roundStarts.get(scenesRound.value)));
+            get('scenes-exchange').addEventListener('click', () => goToScene(exchangeRecapsByRound.get(Number(scenesRound.value))));
+        }
+        mobileLayout.addEventListener('change', () => {
+            arrangeControls();
+            if (enhancedReplay && frames?.length) showFrame(index);
+        });
         arrangeControls();
 
         async function load() {
@@ -892,7 +1114,29 @@
                     const round = String(frame.round);
                     if (!roundStarts.has(round)) roundStarts.set(round, i);
                 });
-                roundSelect.replaceChildren(...[...roundStarts.keys()].map(round => new Option(round + '라운드', round)));
+                for (const select of [roundSelect, get('scenes-round')]) {
+                    select.replaceChildren(...[...roundStarts.keys()].map(round => new Option(round + '라운드', round)));
+                }
+                if (enhancedReplay) {
+                    const scenes = buildReplayScenes(frames, turnHistory);
+                    for (const player of [null, ...seatOrder]) sceneViews.set(player, replaySceneView(scenes, player));
+                    get('exchange-seat-picker').replaceChildren(...seatOrder.map(i => {
+                        const player = players[i];
+                        const button = element('button', 'replay-exchange-seat replay-button rounded-lg px-1.5 py-1 text-xs');
+                        button.type = 'button';
+                        button.value = i;
+                        button.setAttribute('aria-label', teams[player.team] + ' ' + player.name + ' 교환 결과');
+                        const team = element('span', 'replay-team', teams[player.team]);
+                        team.dataset.team = player.team;
+                        button.append(team, element('span', 'mt-1 block truncate', player.name));
+                        button.addEventListener('click', () => {
+                            exchangeSeat = i;
+                            const frame = frames[index];
+                            showPreparingHands(frame, exchangesByRound.get(frame.round));
+                        });
+                        return button;
+                    }));
+                }
                 perspective.replaceChildren(new Option('기본', ''), ...seatOrder.map(i => {
                     const player = players[i];
                     return new Option(teams[player.team] + ' ' + player.name, String(i));
@@ -905,6 +1149,7 @@
                     get('start').hidden = false;
                 }
                 position.max = frames.length - 1;
+                if (enhancedReplay) arrangeControls();
                 showFrame(0);
                 get('content').hidden = false;
             } catch (error) {
