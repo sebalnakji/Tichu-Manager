@@ -135,6 +135,20 @@
         font-weight: 800;
         line-height: 1.3;
     }
+    .replay-pass-label {
+        display: inline-block;
+        padding: .18rem .45rem;
+        border-radius: .4rem;
+        background: #fef3c7;
+        color: #92400e;
+        font-weight: 800;
+        line-height: 1.35;
+    }
+    .replay-board .replay-pass-label,
+    [data-theme="dark"] .replay-pass-label {
+        background: #463319;
+        color: #fde68a;
+    }
     .replay-team {
         flex: none;
         padding: .18rem .45rem;
@@ -290,6 +304,7 @@
                         <span id="replay-combination" class="replay-combination text-xs" hidden></span>
                     </div>
                     <div id="replay-table" class="mt-2"></div>
+                    <div id="replay-table-pass" role="status" class="mt-2 text-sm font-bold" hidden></div>
                     <details id="replay-earlier" class="replay-board-previous mt-3 pt-2 text-sm" hidden>
                         <summary class="cursor-pointer py-1 font-bold">이 트릭에 먼저 낸 카드</summary>
                         <div id="replay-earlier-cards" class="space-y-2 pt-2"></div>
@@ -361,6 +376,7 @@
         const cardRanks = ['개', '참새', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '봉황', '용'];
         const cardSuits = Object.keys(suits);
         let players, seatOrder, frames, exchangesByRound, turnHistory, index = 0, timer;
+        let shownPass = null;
 
         function element(tag, classes, text) {
             const node = document.createElement(tag);
@@ -535,6 +551,7 @@
             const board = get('board');
             const earlier = get('earlier');
             board.hidden = frame.phase !== 'PLAY' && frame.phase !== 'DRAGON';
+            showTablePass(board.hidden ? null : turnHistory[index].previous, frame.seats);
             if (board.hidden) {
                 earlier.open = false;
                 return;
@@ -555,6 +572,22 @@
             );
         }
 
+        function showTablePass(action, seats) {
+            const pass = action && !action.cards.length ? action : null;
+            if (pass === shownPass) return;
+            shownPass = pass;
+
+            const notice = get('table-pass');
+            notice.hidden = !pass;
+            if (pass) {
+                const label = element('span', 'flex flex-wrap items-center gap-2');
+                label.append(playerLabel(pass.by, seats[pass.by].call), element('span', 'replay-pass-label text-xs', '패스'));
+                notice.replaceChildren(label);
+            } else {
+                notice.replaceChildren();
+            }
+        }
+
         function showTurnAction(panelName, action, seats) {
             const panel = get(panelName);
             panel.hidden = !action;
@@ -572,7 +605,7 @@
                 result.append(element('p', 'replay-muted text-xs font-bold', '낸 카드'),
                     cardList(sortedCards(cards)));
             } else {
-                result.append(element('p', 'replay-muted text-xs font-bold', '패스'));
+                result.append(element('span', 'replay-pass-label text-xs', '패스'));
             }
             const startingHand = element('div', 'mt-3 space-y-1');
             startingHand.append(element('p', 'replay-muted text-xs font-bold',
