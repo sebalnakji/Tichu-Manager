@@ -5,13 +5,15 @@
 {% block content %}
 <style>
     .replay-page {
-        --replay-bg: #f9fafb;
+        --replay-bg: #f4f4f8;
         --replay-panel: #ffffff;
-        --replay-panel-sub: #f3f4f6;
+        --replay-panel-sub: #f0f0f6;
         --replay-border: #d1d5db;
-        --replay-text: #111827;
+        --replay-header-border: rgba(0, 0, 0, .07);
+        --replay-header-secondary: #6b7280;
+        --replay-text: #0f0f1a;
         --replay-muted: #4b5563;
-        --replay-accent: #047857;
+        --replay-accent: #4f46e5;
         --replay-tichu: #a16207;
         --replay-grand: #7e22ce;
         --replay-team-a: #3730a3;
@@ -30,9 +32,11 @@
         --replay-panel: #1a1a2e;
         --replay-panel-sub: #24243a;
         --replay-border: #48485c;
+        --replay-header-border: rgba(255, 255, 255, .08);
+        --replay-header-secondary: #9ca3af;
         --replay-text: #f9fafb;
         --replay-muted: #cbd5e1;
-        --replay-accent: #34d399;
+        --replay-accent: #818cf8;
         --replay-tichu: #fcd34d;
         --replay-grand: #c084fc;
         --replay-team-a: #a5b4fc;
@@ -52,14 +56,61 @@
     }
     .replay-button:disabled { opacity: .5; }
     .replay-button { min-height: 44px; }
-    .replay-back:hover { border-color: var(--replay-accent); }
+    .replay-header {
+        display: grid;
+        grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+        align-items: center;
+    }
+    .replay-back {
+        display: grid;
+        place-items: center;
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: 50%;
+        color: var(--replay-header-secondary);
+    }
+    .replay-back:hover { color: var(--replay-text); }
     .replay-back:focus-visible { outline: 2px solid var(--replay-accent); outline-offset: 2px; }
+    .replay-back-icon {
+        display: grid;
+        place-items: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        border: 1px solid var(--replay-header-border);
+        border-radius: 50%;
+        background: var(--replay-panel);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, .05);
+    }
     .replay-back-arrow {
-        width: .5rem;
-        height: .5rem;
+        width: .42rem;
+        height: .42rem;
         border-left: 2px solid currentColor;
         border-bottom: 2px solid currentColor;
-        transform: rotate(45deg);
+        transform: translateX(.1rem) rotate(45deg);
+    }
+    .replay-title-icon {
+        border: .4rem solid transparent;
+        border-left: .58rem solid var(--replay-accent);
+        border-right: 0;
+    }
+    .replay-loading {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+    }
+    .replay-loading[hidden] { display: none; }
+    .spinner.replay-spinner {
+        width: 2rem;
+        height: 2rem;
+        margin: 0;
+        border-color: var(--replay-border);
+        border-top-color: var(--replay-accent);
+        animation-duration: .75s;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .spinner.replay-spinner { animation: none; }
     }
     .replay-turn { border-color: var(--replay-accent); }
     .replay-board {
@@ -167,16 +218,21 @@
     #replay-position { accent-color: var(--replay-accent); }
 </style>
 <div class="replay-page fixed inset-0 overflow-y-auto">
-    <div class="max-w-2xl mx-auto px-4 py-6 space-y-4">
-        <header class="flex flex-wrap items-center gap-3">
-            <a id="replay-back" href="/history/{{ match_id }}" class="replay-button replay-back inline-flex items-center gap-2 rounded-xl px-3 text-sm font-bold">
-                <span aria-hidden="true" class="replay-back-arrow"></span>
-                경기 기록
+    <div class="max-w-2xl mx-auto px-4 pb-8">
+        <header class="replay-header pt-6 pb-4">
+            <a id="replay-back" href="/history/{{ match_id }}" class="replay-back" aria-label="경기 기록으로 돌아가기">
+                <span class="replay-back-icon" aria-hidden="true"><span class="replay-back-arrow"></span></span>
             </a>
-            <h1 class="text-2xl font-black tracking-tight">리플레이</h1>
+            <h1 class="flex items-center justify-center gap-2 text-xl font-black tracking-tight">
+                <span class="replay-title-icon" aria-hidden="true"></span>
+                리플레이
+            </h1>
         </header>
 
-        <div id="replay-status" role="status" class="replay-muted">리플레이를 불러오는 중입니다.</div>
+        <div id="replay-loading" class="replay-loading" role="progressbar" aria-label="리플레이 로딩">
+            <span class="spinner replay-spinner" aria-hidden="true"></span>
+        </div>
+        <p id="replay-error" role="alert" class="replay-muted py-10 text-center text-sm" hidden></p>
 
         <div id="replay-content" hidden>
             <p id="replay-start" class="mb-3 text-sm replay-muted" hidden></p>
@@ -277,7 +333,8 @@
     (() => {
         const matchId = {{ match_id }};
         const get = name => document.getElementById('replay-' + name);
-        const status = get('status');
+        const loading = get('loading');
+        const errorMessage = get('error');
         const back = get('back');
         const position = get('position');
         const toggle = get('play');
@@ -659,10 +716,12 @@
                 }
                 position.max = frames.length - 1;
                 showFrame(0);
-                status.hidden = true;
                 get('content').hidden = false;
             } catch (error) {
-                status.textContent = error.message;
+                errorMessage.textContent = error.message;
+                errorMessage.hidden = false;
+            } finally {
+                loading.hidden = true;
             }
         }
 
