@@ -25,6 +25,7 @@
         --replay-teammate-border: #a7f3d0;
         background: var(--replay-bg);
         color: var(--replay-text);
+        touch-action: manipulation;
     }
     [data-theme="dark"] .replay-page {
         color-scheme: dark;
@@ -126,6 +127,26 @@
     }
     .replay-board-note { color: #d1fae5; }
     .replay-board-previous { border-top: 1px solid #408372; }
+    .replay-board-stable .replay-board-heading { block-size: 1.65rem; flex-wrap: nowrap; }
+    .replay-board-stable #replay-board-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .replay-board-stable .replay-combination { flex: none; white-space: nowrap; }
+    .replay-board-stable #replay-table { block-size: 6rem; }
+    .replay-board-stable .replay-play-label { block-size: 1.375rem; flex-wrap: nowrap; }
+    .replay-board-stable .replay-play-label > span { min-width: 0; flex-wrap: nowrap; }
+    .replay-board-stable .replay-play-label .replay-player-name {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+    .replay-board-stable .replay-cards-large {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: thin;
+        scrollbar-color: #7bb3a3 transparent;
+    }
+    .replay-board-stable .replay-cards-large > .replay-card { flex: none; }
+    .replay-board-stable .replay-cards-large:focus-visible { outline: 2px solid #a7f3d0; outline-offset: 2px; }
     .replay-combination {
         padding: .25rem .55rem;
         border: 1px solid #499884;
@@ -281,6 +302,8 @@
     .replay-seat-picker:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .replay-seek { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .65rem; }
     .replay-seek #replay-position { grid-column: 1 / -1; min-width: 0; }
+    /* Older iOS versions can still zoom a double tap with manipulation alone. */
+    .replay-control-buttons button { touch-action: none; }
     @media (min-width: 640px) {
         .replay-seat-grid > :nth-child(3) { grid-area: 2 / 2; }
         .replay-seat-grid > :nth-child(4) { grid-area: 2 / 1; }
@@ -376,7 +399,7 @@
         }
         .replay-compact .replay-seek #replay-position { grid-column: 1; grid-row: 1; height: 2rem; }
         .replay-compact .replay-seek #replay-time { grid-column: 2; grid-row: 1; font-size: .75rem; }
-        .replay-compact .replay-control-buttons .replay-button { min-height: 44px; font-size: .875rem; }
+        .replay-compact .replay-control-buttons .replay-button { height: 44px; min-height: 44px; font-size: .875rem; white-space: nowrap; }
     }
     .replay-shell :is(button, select, summary, input):focus-visible {
         outline: 2px solid var(--replay-accent);
@@ -446,7 +469,7 @@
                 <div id="replay-call-announcement" role="status" class="mb-3" hidden></div>
                 <div id="replay-overview">
                     <section aria-labelledby="replay-board-title" id="replay-board" class="replay-board rounded-2xl p-4 mb-3" hidden>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="replay-board-heading flex flex-wrap items-center justify-between gap-2">
                             <h2 id="replay-board-title" class="text-sm font-bold replay-board-note">테이블에 깔린 카드</h2>
                             <span id="replay-combination" class="replay-combination text-xs" hidden></span>
                         </div>
@@ -706,7 +729,7 @@
 
         function move(name, cards, large = false, suffix = '') {
             const row = element('div', 'space-y-1');
-            const label = element('p', 'flex flex-wrap items-center gap-x-2 gap-y-1 font-bold text-sm break-words');
+            const label = element('p', 'replay-play-label flex flex-wrap items-center gap-x-2 gap-y-1 font-bold text-sm break-words');
             label.append(name);
             if (suffix) label.append(element('span', 'text-xs font-medium', suffix));
             row.append(label, cardList(cards, large));
@@ -726,9 +749,19 @@
             const combination = get('combination');
             combination.hidden = !last;
             combination.textContent = last ? getReplayCombination(last.cards) ?? '조합 확인 불가' : '';
-            get('table').replaceChildren(last
-                ? move(playerLabel(last.by, frame.seats[last.by].call), sortedCards(last.cards), true)
-                : element('p', 'replay-board-note text-sm', '테이블이 비어 있습니다.'));
+            const table = get('table');
+            if (last) {
+                const play = move(playerLabel(last.by, frame.seats[last.by].call), sortedCards(last.cards), true);
+                if (enhancedReplay && last.cards.length > 1) {
+                    const cards = play.lastElementChild;
+                    cards.tabIndex = 0;
+                    cards.setAttribute('role', 'group');
+                    cards.setAttribute('aria-label', '테이블 카드');
+                }
+                table.replaceChildren(play);
+            } else {
+                table.replaceChildren(element('p', 'replay-board-note text-sm', '테이블이 비어 있습니다.'));
+            }
             if (enhancedReplay) return;
             const prior = frame.plays.slice(0, -1);
             earlier.hidden = !prior.length;
@@ -1074,6 +1107,7 @@
             }
         });
         if (enhancedReplay) {
+            get('board').classList.add('replay-board-stable');
             get('fixed-action-title').textContent = '최근 행동 상세';
         }
         mobileLayout.addEventListener('change', () => {
