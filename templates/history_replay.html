@@ -257,7 +257,7 @@
                 <div class="mt-2 flex items-center gap-2">
                     <label for="replay-perspective" class="shrink-0 text-sm font-bold">시점</label>
                     <select id="replay-perspective" class="replay-button min-w-0 flex-1 rounded-lg px-2 py-2 text-sm">
-                        <option value="">차례 따라가기</option>
+                        <option value="">기본</option>
                     </select>
                 </div>
             </section>
@@ -703,7 +703,7 @@
                 seatOrder = clockwiseSeats(players);
                 ({frames, exchangesByRound} = prepareReplayExchangePlayback(archive.frames));
                 turnHistory = getReplayTurnHistory(frames);
-                perspective.replaceChildren(new Option('차례 따라가기', ''), ...seatOrder.map(i => {
+                perspective.replaceChildren(new Option('기본', ''), ...seatOrder.map(i => {
                     const player = players[i];
                     return new Option(teams[player.team] + ' ' + player.name, String(i));
                 }));
