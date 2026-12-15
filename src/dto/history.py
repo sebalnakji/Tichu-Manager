@@ -40,6 +40,7 @@ class HistoryMatch(BaseModel):
     score_a: int
     score_b: int
     winner_team: Optional[str]
+    has_saved_replay: bool = False
 
 
 class HistoryDay(BaseModel):

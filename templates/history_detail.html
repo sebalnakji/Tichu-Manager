@@ -87,6 +87,27 @@
         transition: all 0.15s;
     }
     button:hover .sb-direct-btn { background-color: var(--bg-card-sub); color: var(--text-primary); }
+    .detail-replay-link {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: .5rem;
+        min-height: 48px;
+        padding: .625rem 1rem;
+        border-radius: .875rem;
+        background: #4f46e5;
+        color: #fff;
+        font-size: .9375rem;
+        font-weight: 900;
+    }
+    .detail-replay-link::before {
+        content: '';
+        border: .33rem solid transparent;
+        border-left: .5rem solid currentColor;
+        border-right: 0;
+    }
+    .detail-replay-link:hover { background: #4338ca; }
+    .detail-replay-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
     .score-card {
         background-color: var(--bg-card);
@@ -136,7 +157,7 @@
 
 <div class="page-bg fixed inset-0 overflow-y-auto">
     <div class="max-w-md mx-auto px-4 pb-20">
-        <!-- 헤더: 랭킹 화면과 동일 (← · 제목 · 오른쪽 버튼) -->
+        <!-- 랭킹 화면과 같은 머리글 -->
         <div class="relative flex items-center justify-between py-6 mb-2">
             <button onclick="goBack()" class="lb-back-btn group-active:scale-95 transition-transform z-10" aria-label="뒤로">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
@@ -179,8 +200,12 @@
 
     // ← : 목록에서 왔으면 브라우저 뒤로(보던 위치 유지), 아니면 목록으로 이동
     function goBack() {
-        if (sessionStorage.getItem('history_from_list')) history.back();
-        else location.href = '/history';
+        const from = document.referrer && new URL(document.referrer);
+        const fromHistory = from?.origin === location.origin && from.pathname === '/history';
+        const fromDashboard = from?.origin === location.origin && /^\/players\/\d+$/.test(from.pathname)
+            && sessionStorage.getItem('history_from_list');
+        if (history.length > 1 && (fromHistory || fromDashboard)) history.back();
+        else location.replace('/history');
     }
 
     // 수정: 관리자면 바로, 아니면 코드 입력 후 관리자일 때만 기록 수정 화면으로
@@ -202,7 +227,7 @@
             document.getElementById('detail-title').textContent = formatDay(match.play_date);
             body.className = '';
             const replay = match.has_saved_replay
-                ? '<a href="/history/' + MATCH_ID + '/replay" class="sb-direct-btn block mb-4 text-center font-bold py-3">저장된 리플레이 보기</a>'
+                ? '<a href="/history/' + MATCH_ID + '/replay" class="detail-replay-link mb-4">리플레이</a>'
                 : '';
             body.innerHTML = renderScoreCard(match) + replay + renderRounds(match);
         } catch (e) {

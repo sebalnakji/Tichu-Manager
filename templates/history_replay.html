@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}저장된 리플레이 - Tichu Manager{% endblock %}
+{% block title %}리플레이 - Tichu Manager{% endblock %}
 
 {% block content %}
 <style>
@@ -156,11 +156,11 @@
 <div class="replay-page fixed inset-0 overflow-y-auto">
     <div class="max-w-2xl mx-auto px-4 py-6 space-y-4">
         <header class="flex flex-wrap items-center gap-3">
-            <a href="/history/{{ match_id }}" class="replay-button replay-back inline-flex items-center gap-2 rounded-xl px-3 text-sm font-bold">
+            <a id="replay-back" href="/history/{{ match_id }}" class="replay-button replay-back inline-flex items-center gap-2 rounded-xl px-3 text-sm font-bold">
                 <span aria-hidden="true" class="replay-back-arrow"></span>
                 경기 기록
             </a>
-            <h1 class="text-2xl font-black tracking-tight">저장된 리플레이</h1>
+            <h1 class="text-2xl font-black tracking-tight">리플레이</h1>
         </header>
 
         <div id="replay-status" role="status" class="replay-muted">리플레이를 불러오는 중입니다.</div>
@@ -230,6 +230,7 @@
         const matchId = {{ match_id }};
         const get = name => document.getElementById('replay-' + name);
         const status = get('status');
+        const back = get('back');
         const position = get('position');
         const toggle = get('play');
         const phases = {LATI: '라지 티츄', EXCHANGE: '카드 교환', PLAY: '카드 내기', DRAGON: '용 카드 처리', END: '경기 종료'};
@@ -487,6 +488,16 @@
             }, Math.max(delay, 20));
         }
 
+        back.addEventListener('click', event => {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            const from = document.referrer && new URL(document.referrer);
+            if (history.length > 1 && from?.origin === location.origin && from.pathname === back.pathname) {
+                history.back();
+            } else {
+                location.replace(back.href);
+            }
+        });
         toggle.addEventListener('click', () => {
             if (timer !== undefined) { pause(); return; }
             if (index === frames.length - 1) showFrame(0);

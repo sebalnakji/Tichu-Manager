@@ -5,6 +5,7 @@ History Service
 from datetime import date
 from typing import Dict, Iterable, List, Optional
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from dto.history import (
@@ -16,7 +17,7 @@ from dto.history import (
     HistoryPlayerOption,
     HistoryRecord,
 )
-from models.models import Match, MatchStats, Player
+from models.models import Match, MatchStats, Player, TichubeReplayArchive
 from services.stats_service import MATCH_SUMMARY_COLUMNS, StatsService
 
 DEFAULT_PAGE_DAYS = 3
@@ -157,6 +158,12 @@ class HistoryService:
                 page_dates.append(match.play_date)
         page_matches = [m for m in remaining if m.play_date in page_dates]
         has_more = len(page_matches) < len(remaining)
+        archived_match_ids = set()
+        if page_matches:
+            archived_match_ids = set(db.scalars(
+                select(TichubeReplayArchive.match_id)
+                .where(TichubeReplayArchive.match_id.in_([m.id for m in page_matches]))
+            ))
 
         # 시즌 요약은 첫 페이지에서만 계산 (시즌 전체 티츄 기록 필요)
         include_summary = bool(player_ids) and before_date is None
@@ -185,6 +192,7 @@ class HistoryService:
                         score_a=m.score_a,
                         score_b=m.score_b,
                         winner_team=m.winner_team,
+                        has_saved_replay=m.id in archived_match_ids,
                     )
                     for m in day_matches
                 ],

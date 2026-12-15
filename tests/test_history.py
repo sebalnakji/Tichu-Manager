@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from core.database import get_db
-from models.models import Match, MatchStats, Player
+from models.models import Match, MatchStats, Player, TichubeReplayArchive
 from routers.matches import router as matches_router
 
 
@@ -83,6 +83,23 @@ def test_history_pages_by_whole_days(db, client, player_ids):
 
     everything = client.get("/api/matches/history").json()
     assert everything["days"][0]["date"] == "2026-03-09"
+
+
+def test_history_marks_only_matches_with_saved_replays(db, client, player_ids):
+    a, b = player_ids[:2], player_ids[2:]
+    day = date(2026, 3, 9)
+    archived_id = add_match(db, day, a, b)
+    ordinary_id = add_match(db, day, a, b)
+    deleted_id = add_match(db, day, a, b, status="DELETED")
+    for match_id in (archived_id, deleted_id):
+        db.add(TichubeReplayArchive(match_id=match_id, data={"players": [], "frames": []}))
+    db.commit()
+
+    for params in ({}, {"player_ids": str(a[0])}, {"player_ids": f"{a[0]},{a[1]}"}):
+        matches = client.get("/api/matches/history", params=params).json()["days"][0]["matches"]
+        assert {match["id"]: match["has_saved_replay"] for match in matches} == {
+            archived_id: True, ordinary_id: False,
+        }
 
 
 def test_day_records_count_results_and_tichu(db, client, player_ids):

@@ -17,6 +17,8 @@
         --text-label: #A0A0B0;
         --accent: #4F46E5;
         --accent-hover: #4338CA;
+        --replay-tag-bg: #EEF2FF;
+        --replay-tag-text: #3730A3;
         --divider: rgba(0,0,0,0.06);
         --badge-default-bg: rgba(0,0,0,0.03);
         --badge-default-border: rgba(0,0,0,0.08);
@@ -46,6 +48,8 @@
         --text-label: #6B7280;
         --accent: #6366F1;
         --accent-hover: #4F46E5;
+        --replay-tag-bg: #292755;
+        --replay-tag-text: #C7D2FE;
         --divider: rgba(255,255,255,0.05);
         --badge-default-bg: rgba(255,255,255,0.05);
         --badge-default-border: rgba(255,255,255,0.1);
@@ -166,6 +170,25 @@
         align-items: baseline;
     }
     .score-lost { color: var(--text-muted) !important; }
+    .match-replay-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: .35rem;
+        margin-top: .2rem;
+        padding: .18rem .5rem;
+        border-radius: .4rem;
+        background: var(--replay-tag-bg);
+        color: var(--replay-tag-text);
+        font-size: .6875rem;
+        font-weight: 800;
+        line-height: 1.35;
+    }
+    .match-replay-tag::before {
+        content: '';
+        border: .25rem solid transparent;
+        border-left: .375rem solid currentColor;
+        border-right: 0;
+    }
 
     /* 하루 기록표 */
     .day-table {
@@ -602,10 +625,13 @@
                 <p class="text-xs font-bold mb-0.5 flex items-center" style="color:var(${left.text})">${left.label}${resultPill}</p>
                 ${names(left)}
             </div>
-            <div class="match-score">
-                <p class="text-right">${score(left)}</p>
-                <p class="text-xs font-bold t-muted text-center">vs</p>
-                <p class="text-left">${score(right)}</p>
+            <div class="text-center">
+                <div class="match-score">
+                    <p class="text-right">${score(left)}</p>
+                    <p class="text-xs font-bold t-muted text-center">vs</p>
+                    <p class="text-left">${score(right)}</p>
+                </div>
+                ${match.has_saved_replay ? '<span class="match-replay-tag">리플레이</span>' : ''}
             </div>
             <div class="min-w-0 text-right">
                 <p class="text-xs font-bold mb-0.5" style="color:var(${right.text})">${right.label}</p>
