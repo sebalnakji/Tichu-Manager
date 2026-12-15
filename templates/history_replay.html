@@ -152,6 +152,7 @@
         --card-ink: #344054;
         --card-tint: #f1f5f9;
         --card-edge: #94a3b8;
+        position: relative;
         display: inline-grid;
         grid-template-rows: auto 1fr;
         width: 2.45rem;
@@ -175,12 +176,25 @@
     .replay-card[data-suit="phoenix"] { --card-ink: #a43613; --card-tint: #ffe7d8; --card-edge: #e98954; }
     .replay-card[data-suit="dragon"] { --card-ink: #07624e; --card-tint: #dcf7e7; --card-edge: #58b590; }
     .replay-card[data-special="true"] { grid-template-rows: 1fr auto; text-align: center; }
-    .replay-card-rank { font-size: .94rem; }
+    .replay-card-rank {
+        grid-row: 1 / -1;
+        place-self: center;
+        font-size: 1.35rem;
+        font-variant-numeric: lining-nums;
+        transform: translateY(-.06rem);
+    }
     .replay-card-name { font-size: .65rem; }
     .replay-card-mark {
         align-self: center;
         justify-self: center;
         font: 700 1.4rem/1 "Segoe UI Symbol", "Apple Symbols", sans-serif;
+    }
+    .replay-card:not([data-special]) .replay-card-mark {
+        position: absolute;
+        bottom: .15rem;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: .7rem;
     }
     .replay-card-bolt {
         width: .85em;
@@ -190,8 +204,12 @@
     }
     .replay-card[data-special="true"] .replay-card-mark { font-family: "Apple Color Emoji", "Segoe UI Emoji", sans-serif; }
     .replay-cards-large .replay-card { width: 2.9rem; height: 3.95rem; }
-    .replay-cards-large .replay-card-rank { font-size: 1.1rem; }
-    .replay-cards-large .replay-card-mark { font-size: 1.65rem; }
+    .replay-cards-large .replay-card-rank { font-size: 1.6rem; }
+    .replay-cards-large .replay-card[data-special] .replay-card-mark { font-size: 1.65rem; }
+    .replay-cards-large .replay-card:not([data-special]) .replay-card-mark {
+        bottom: .18rem;
+        font-size: .8rem;
+    }
     .replay-exchange-row {
         display: grid;
         grid-template-columns: 2.45rem minmax(0, 1fr);
@@ -399,9 +417,11 @@
                 card.append(element('span', 'replay-card-mark', mark), element('span', 'replay-card-name', label));
             } else {
                 const value = rank ?? (/^(?:[2-9]|10|[JQKA])$/.test(label) ? label : '');
-                const markClass = suit === '번개' ? 'replay-card-mark replay-card-bolt' : 'replay-card-mark';
-                card.append(element('span', 'replay-card-rank', value),
-                    element('span', markClass, mark));
+                card.append(element('span', 'replay-card-rank', value || mark));
+                if (value) {
+                    const markClass = suit === '번개' ? 'replay-card-mark replay-card-bolt' : 'replay-card-mark';
+                    card.append(element('span', markClass, mark));
+                }
             }
             return card;
         }
