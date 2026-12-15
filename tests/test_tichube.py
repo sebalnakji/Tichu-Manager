@@ -10,7 +10,7 @@ from core.properties import settings
 from dto.tichube import ReplayMatch
 from models.models import Match, MatchStats, TichubeImport, TichubeReplayArchive
 from routers.matches import get_match_detail
-from routers.tichube import router
+from routers.tichube import replay_router, router
 from services import match_trash_service, tichube_service
 
 
@@ -65,6 +65,7 @@ def replay_frames():
 def get_client(db):
     app = FastAPI()
     app.include_router(router)
+    app.include_router(replay_router)
     app.dependency_overrides[get_db] = lambda: db
     return TestClient(app)
 
@@ -168,12 +169,26 @@ def test_partial_replay_preserves_scores_and_archives_recorded_hands(db, player_
         assert "unrelated_chat_payload" not in first
         del client.headers["Authorization"]
         assert client.get(path).status_code == 401
+        assert client.post("/api/admin/tichube/replays", json=replay).status_code == 401
+
+        public_path = f"/api/matches/{match_id}/replay"
+        replay_view = client.get(public_path)
+        assert replay_view.status_code == 200
+        assert replay_view.headers["cache-control"] == "private, no-store"
+        assert replay_view.json() == archived.json()
+        assert set(replay_view.json()) == {"players", "frames"}
+        assert all(set(player) == {"name", "team"} for player in replay_view.json()["players"])
+        assert client.get("/api/matches/999999/replay").status_code == 404
 
     match = db.get(Match, match_id)
     assert (match.score_a, match.score_b) == (180, 1020)
     assert all(row["direct"] and not row["events"] for row in match.rounds[:3])
     assert all(row.round_number >= 4 for row in db.query(MatchStats).all())
     assert get_match_detail(match_id, db).has_saved_replay
+    match_trash_service.move_to_trash(db, match)
+    db.commit()
+    with get_client(db) as client:
+        assert client.get(public_path).status_code == 404
 
 
 def test_archive_can_be_added_to_existing_match_without_adding_stats(db, player_ids):

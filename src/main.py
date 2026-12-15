@@ -19,7 +19,7 @@ from core import season as season_rules
 from core.database import init_db
 from core.logging_config import setup_logging, get_logger
 from routers import players_router, matches_router, stats_router, auth_router, admin_router
-from routers.tichube import router as tichube_router
+from routers.tichube import replay_router, router as tichube_router
 from services.match_cleanup_service import cleanup_unfinished_matches
 
 
@@ -101,6 +101,7 @@ app.include_router(stats_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(tichube_router)
+app.include_router(replay_router)
 
 
 # ============================================================

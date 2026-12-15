@@ -1,4 +1,4 @@
-"""관리자용 티츄비 계정 매칭 및 완료 경기 가져오기."""
+"""티츄비 계정 매칭, 완료 경기 가져오기 및 저장된 리플레이 조회."""
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import delete, select
@@ -15,6 +15,7 @@ from services import tichube_service
 router = APIRouter(
     prefix="/api/admin/tichube", tags=["Tichu.be"], dependencies=[Depends(verify_admin)]
 )
+replay_router = APIRouter(prefix="/api/matches", tags=["Matches"])
 
 
 @router.get("/players")
@@ -113,6 +114,7 @@ def import_replay(replay: ReplayMatch, db: Session = Depends(get_db)):
 
 
 @router.get("/archives/{match_id}")
+@replay_router.get("/{match_id}/replay")
 def get_archive(match_id: int, response: Response, db: Session = Depends(get_db)):
     archive = db.execute(
         select(TichubeReplayArchive.data)

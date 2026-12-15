@@ -14,6 +14,13 @@
         --replay-accent: #047857;
         --replay-tichu: #a16207;
         --replay-grand: #7e22ce;
+        --replay-team-a: #3730a3;
+        --replay-team-a-bg: #eef2ff;
+        --replay-team-b: #9f1239;
+        --replay-team-b-bg: #fff1f2;
+        --replay-teammate: #047857;
+        --replay-teammate-bg: #ecfdf5;
+        --replay-teammate-border: #a7f3d0;
         background: var(--replay-bg);
         color: var(--replay-text);
     }
@@ -28,6 +35,13 @@
         --replay-accent: #34d399;
         --replay-tichu: #fcd34d;
         --replay-grand: #c084fc;
+        --replay-team-a: #a5b4fc;
+        --replay-team-a-bg: #292755;
+        --replay-team-b: #fda4af;
+        --replay-team-b-bg: #48263c;
+        --replay-teammate: #6ee7b7;
+        --replay-teammate-bg: #14352f;
+        --replay-teammate-border: #286751;
     }
     .replay-panel { background: var(--replay-panel); border: 1px solid var(--replay-border); }
     .replay-muted { color: var(--replay-muted); }
@@ -38,16 +52,39 @@
     }
     .replay-button:disabled { opacity: .5; }
     .replay-button { min-height: 44px; }
+    .replay-back:hover { border-color: var(--replay-accent); }
+    .replay-back:focus-visible { outline: 2px solid var(--replay-accent); outline-offset: 2px; }
+    .replay-back-arrow {
+        width: .5rem;
+        height: .5rem;
+        border-left: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        transform: rotate(45deg);
+    }
     .replay-turn { border-color: var(--replay-accent); }
     .replay-board {
         --replay-tichu: #fde68a;
         --replay-grand: #e9d5ff;
+        --replay-team-a: #c7d2fe;
+        --replay-team-a-bg: #2e4163;
+        --replay-team-b: #fecdd3;
+        --replay-team-b-bg: #493a4a;
         color: #f0fdf4;
         background: radial-gradient(ellipse at top, #185949, #0b392f);
         border: 1px solid #2e7564;
     }
     .replay-board-note { color: #d1fae5; }
     .replay-board-previous { border-top: 1px solid #408372; }
+    .replay-team {
+        flex: none;
+        padding: .18rem .45rem;
+        border-radius: .4rem;
+        font-weight: 800;
+        line-height: 1.35;
+        white-space: nowrap;
+    }
+    .replay-team[data-team="A"] { background: var(--replay-team-a-bg); color: var(--replay-team-a); }
+    .replay-team[data-team="B"] { background: var(--replay-team-b-bg); color: var(--replay-team-b); }
     .replay-player-name[data-call="tichu"] { color: var(--replay-tichu); }
     .replay-player-name[data-call="grand"] { color: var(--replay-grand); }
     .replay-cards { display: flex; flex-wrap: wrap; gap: .3rem; }
@@ -101,18 +138,32 @@
         align-items: center;
         gap: .4rem;
         min-width: 0;
+        border: 1px solid transparent;
+        border-radius: .55rem;
+        padding: .18rem;
+    }
+    .replay-exchange-row[data-teammate="true"] {
+        background: var(--replay-teammate-bg);
+        border-color: var(--replay-teammate-border);
+    }
+    .replay-exchange-row[data-teammate="true"] .replay-player-name:not([data-call]),
+    .replay-teammate-label {
+        color: var(--replay-teammate);
+        font-weight: 700;
     }
     #replay-position { accent-color: var(--replay-accent); }
 </style>
 <div class="replay-page fixed inset-0 overflow-y-auto">
     <div class="max-w-2xl mx-auto px-4 py-6 space-y-4">
-        <header>
-            <a href="/history/{{ match_id }}" class="text-sm replay-muted">← 경기 기록</a>
-            <h1 class="mt-2 text-2xl font-black">저장된 리플레이</h1>
+        <header class="flex flex-wrap items-center gap-3">
+            <a href="/history/{{ match_id }}" class="replay-button replay-back inline-flex items-center gap-2 rounded-xl px-3 text-sm font-bold">
+                <span aria-hidden="true" class="replay-back-arrow"></span>
+                경기 기록
+            </a>
+            <h1 class="text-2xl font-black tracking-tight">저장된 리플레이</h1>
         </header>
 
         <div id="replay-status" role="status" class="replay-muted">리플레이를 불러오는 중입니다.</div>
-        <button id="replay-sign-in" type="button" hidden class="replay-button rounded-lg px-4 py-2 font-bold">관리자 코드 입력</button>
 
         <div id="replay-content" hidden>
             <p id="replay-start" class="mb-3 text-sm replay-muted" hidden></p>
@@ -136,9 +187,15 @@
                 </div>
             </section>
             <section aria-label="경기 진행" class="replay-panel rounded-2xl p-4 mb-3">
-                <div class="flex justify-between gap-3">
-                    <p id="replay-phase" class="font-black"></p>
-                    <p id="replay-score" class="font-bold text-right"></p>
+                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span id="replay-round" class="replay-muted text-sm font-bold"></span>
+                        <span id="replay-phase" class="font-black"></span>
+                    </p>
+                    <p class="flex gap-2 text-sm tabular-nums" aria-label="팀 점수">
+                        <span class="replay-team" data-team="A">A팀 <span id="replay-score-a"></span></span>
+                        <span class="replay-team" data-team="B">B팀 <span id="replay-score-b"></span></span>
+                    </p>
                 </div>
                 <p id="replay-note" class="text-sm replay-muted mt-1" hidden></p>
             </section>
@@ -173,7 +230,6 @@
         const matchId = {{ match_id }};
         const get = name => document.getElementById('replay-' + name);
         const status = get('status');
-        const signIn = get('sign-in');
         const position = get('position');
         const toggle = get('play');
         const phases = {LATI: '라지 티츄', EXCHANGE: '카드 교환', PLAY: '카드 내기', DRAGON: '용 카드 처리', END: '경기 종료'};
@@ -198,13 +254,18 @@
             return node;
         }
 
-        function playerName(playerIndex, call) {
-            const name = element('span', 'replay-player-name', players[playerIndex].name);
+        function playerLabel(playerIndex, call) {
+            const player = players[playerIndex];
+            const team = element('span', 'replay-team text-xs', teams[player.team]);
+            team.dataset.team = player.team;
+            const name = element('span', 'replay-player-name min-w-0 break-words', player.name);
             if (callLabels[call]) {
                 name.dataset.call = call;
                 name.title = callLabels[call];
             }
-            return name;
+            const label = element('span', 'inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5');
+            label.append(team, ' ', name);
+            return label;
         }
 
         function playingCard(label) {
@@ -262,10 +323,13 @@
             for (const exchange of ordered) {
                 const playerIndex = exchange.playerIndex;
                 const row = element('div', 'replay-exchange-row');
-                const description = element('span', 'text-xs break-words');
-                description.append(playerName(playerIndex, seats[playerIndex].call));
-                if (exchange.teammate) description.append(' · 팀원');
-                if (!exchange.card) description.append(' · 카드 미기록');
+                const description = element('div', 'min-w-0 space-y-0.5 text-xs');
+                description.append(playerLabel(playerIndex, seats[playerIndex].call));
+                if (exchange.teammate) {
+                    row.dataset.teammate = 'true';
+                    description.append(element('p', 'replay-teammate-label', '팀원'));
+                }
+                if (!exchange.card) description.append(element('p', 'replay-muted', '카드 미기록'));
                 row.append(playingCard(exchange.card), description);
                 group.append(row);
             }
@@ -283,19 +347,22 @@
         }
 
         function makeHand(playerIndex, seats, turnLabel = '', exchanges = null) {
-            const player = players[playerIndex];
             const seat = seats[playerIndex];
             const panel = element('article', 'replay-panel rounded-2xl p-3' + (turnLabel ? ' replay-turn' : ''));
             if (turnLabel) panel.append(element('p', 'replay-muted font-bold text-xs mb-1', turnLabel));
             const heading = element('h2', 'font-black break-words');
-            heading.append(playerName(playerIndex, seat.call), ' · ' + teams[player.team]);
+            heading.append(playerLabel(playerIndex, seat.call));
             panel.append(heading);
             const info = [
                 seat.passed ? '패스' : '',
                 seat.rank === null ? '' : seat.rank + '위',
                 callLabels[seat.call],
-            ].filter(Boolean).join(' · ');
-            if (info) panel.append(element('p', 'replay-muted text-sm mt-1', info));
+            ].filter(Boolean);
+            if (info.length) {
+                const details = element('p', 'replay-muted text-sm flex flex-wrap gap-x-2 mt-1');
+                details.append(...info.map(label => element('span', '', label)));
+                panel.append(details);
+            }
 
             const hand = element('div', 'mt-2');
             hand.append(seat.hand?.length ? cardList(sortedCards(seat.hand)) :
@@ -322,7 +389,7 @@
             get('exchange-history-players').replaceChildren(...frame.seats.map((seat, i) => {
                 const panel = element('article', 'replay-panel rounded-xl p-3');
                 const heading = element('h2', 'font-black break-words');
-                heading.append(playerName(i, seat.call));
+                heading.append(playerLabel(i, seat.call));
                 panel.append(heading, exchangeGroups(i, exchanges, frame.seats));
                 return panel;
             }));
@@ -330,8 +397,9 @@
 
         function move(name, cards, large = false, suffix = '') {
             const row = element('div', 'space-y-1');
-            const label = element('p', 'font-bold text-sm break-words');
-            label.append(name, suffix);
+            const label = element('p', 'flex flex-wrap items-center gap-x-2 gap-y-1 font-bold text-sm break-words');
+            label.append(name);
+            if (suffix) label.append(element('span', 'text-xs font-medium', suffix));
             row.append(label, cardList(cards, large));
             return row;
         }
@@ -346,13 +414,13 @@
             }
             const last = frame.plays.at(-1);
             get('table').replaceChildren(last
-                ? move(playerName(last.by, frame.seats[last.by].call), sortedCards(last.cards), true, ' · 마지막으로 낸 카드')
+                ? move(playerLabel(last.by, frame.seats[last.by].call), sortedCards(last.cards), true, '마지막으로 낸 카드')
                 : element('p', 'replay-board-note text-sm', '테이블이 비어 있습니다.'));
             const prior = frame.plays.slice(0, -1);
             earlier.hidden = !prior.length;
             if (earlier.hidden) earlier.open = false;
             get('earlier-cards').replaceChildren(
-                ...prior.map(play => move(playerName(play.by, frame.seats[play.by].call), sortedCards(play.cards)))
+                ...prior.map(play => move(playerLabel(play.by, frame.seats[play.by].call), sortedCards(play.cards)))
             );
         }
 
@@ -367,12 +435,13 @@
             position.value = index;
             get('time').textContent = time(frame.at_ms) + ' / ' + time(frames.at(-1).at_ms);
             const phase = frame.exchangeRecap ? '카드 교환 결과' : (phases[frame.phase] ?? '진행');
-            get('phase').textContent = frame.phase === 'END' ? phase : frame.round + '라운드 · ' + phase;
-            get('score').textContent = 'A팀 ' + (frame.score_a ?? '—') + ' · B팀 ' + (frame.score_b ?? '—');
-            const notes = [];
-            if (frame.wish !== null) notes.push('참새 요청 ' + ({11: 'J', 12: 'Q', 13: 'K', 14: 'A'}[frame.wish] ?? frame.wish));
-            get('note').textContent = notes.join(' · ');
-            get('note').hidden = !notes.length;
+            get('round').textContent = frame.phase === 'END' ? '' : frame.round + '라운드';
+            get('phase').textContent = phase;
+            get('score-a').textContent = frame.score_a ?? '—';
+            get('score-b').textContent = frame.score_b ?? '—';
+            get('note').textContent = frame.wish === null ? '' :
+                '참새 요청 ' + ({11: 'J', 12: 'Q', 13: 'K', 14: 'A'}[frame.wish] ?? frame.wish);
+            get('note').hidden = frame.wish === null;
 
             showTable(frame);
             const preparing = frame.phase === 'LATI' || frame.phase === 'EXCHANGE';
@@ -395,7 +464,7 @@
             const captures = get('captures');
             captures.hidden = !frame.captures.length;
             captures.replaceChildren(...frame.captures.map(event =>
-                move(playerName(event.by, frame.seats[event.by].call), event.cards, false, ' · 가져간 카드')
+                move(playerLabel(event.by, frame.seats[event.by].call), event.cards, false, '가져간 카드')
             ));
             get('prev').disabled = index === 0;
             get('next').disabled = index === frames.length - 1;
@@ -429,19 +498,8 @@
         get('next').addEventListener('click', () => { pause(); showFrame(index + 1); });
 
         async function load() {
-            const code = AuthManager.getAdminCode();
-            if (!code) {
-                status.textContent = '관리자 코드로 로그인하면 저장된 리플레이를 볼 수 있습니다.';
-                signIn.hidden = false;
-                return;
-            }
-            signIn.hidden = true;
             try {
-                const response = await fetch('/api/admin/tichube/archives/' + matchId, {headers: {Authorization: code}});
-                if (response.status === 401 || response.status === 403) {
-                    signIn.hidden = false;
-                    throw new Error('관리자 코드를 다시 입력해 주세요.');
-                }
+                const response = await fetch('/api/matches/' + matchId + '/replay');
                 if (response.status === 404) throw new Error('이 경기에 저장된 리플레이가 없습니다.');
                 if (!response.ok) throw new Error('리플레이를 불러올 수 없습니다.');
                 const archive = await response.json();
@@ -463,7 +521,6 @@
             }
         }
 
-        signIn.addEventListener('click', () => AuthManager.showAuthModal(load));
         load();
     })();
 </script>
