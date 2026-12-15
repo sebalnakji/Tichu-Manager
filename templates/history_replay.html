@@ -408,7 +408,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="/static/js/tichube-replay-exchanges.js"></script>
+<script src="/static/js/tichube-replay-exchanges.js?v=2"></script>
 <script src="/static/js/tichube-replay-turns.js?v=3"></script>
 <script>
     (() => {
@@ -436,7 +436,7 @@
         };
         const cardRanks = ['개', '참새', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '봉황', '용'];
         const cardSuits = Object.keys(suits);
-        let players, seatOrder, frames, exchangesByRound, turnHistory, index = 0, timer;
+        let players, seatOrder, frames, exchangesByRound, exchangeRecapsByRound, turnHistory, index = 0, timer;
         let shownPass = null;
 
         function element(tag, classes, text) {
@@ -818,7 +818,12 @@
             get('content').closest('.replay-page').scrollTop = 0;
         });
         get('prev').addEventListener('click', () => { pause(); showFrame(index - 1); });
-        get('next').addEventListener('click', () => { pause(); showFrame(index + 1); });
+        get('next').addEventListener('click', () => {
+            pause();
+            const frame = frames[index];
+            const recap = exchangeRecapsByRound.get(frame.round) ?? index;
+            showFrame(frame.phase === 'EXCHANGE' && recap > index ? recap : index + 1);
+        });
         mobileLayout.addEventListener('change', arrangeControls);
         arrangeControls();
 
@@ -830,7 +835,7 @@
                 const archive = await response.json();
                 players = archive.players;
                 seatOrder = clockwiseSeats(players);
-                ({frames, exchangesByRound} = prepareReplayExchangePlayback(archive.frames));
+                ({frames, exchangesByRound, exchangeRecapsByRound} = prepareReplayExchangePlayback(archive.frames));
                 turnHistory = getReplayTurnHistory(frames);
                 frames.forEach((frame, i) => {
                     const round = String(frame.round);

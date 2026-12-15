@@ -47,6 +47,7 @@ function visibleReplayExchanges(events, frameIndex) {
 function prepareReplayExchangePlayback(recordedFrames) {
     const frames = [];
     const exchangesByRound = new Map();
+    const exchangeRecapsByRound = new Map();
     let round, preparation, before, started, events;
     for (const frame of recordedFrames) {
         if (frame.round !== round) {
@@ -74,13 +75,14 @@ function prepareReplayExchangePlayback(recordedFrames) {
                 const inferred = inferReplayExchanges(before, openingHands?.owners, events);
                 for (const event of inferred) events.push({...event, frame: frames.length});
                 // A replay can record the last exchange and first play together.
-                if (events.length) {
-                    const seats = preparation.seats.map((seat, i) => ({...seat, hand: openingHands?.hands[i] ?? seat.hand}));
+                if (openingHands || events.length) {
+                    const seats = preparation.seats.map((seat, i) => ({...seat, hand: openingHands?.hands[i] ?? null}));
+                    exchangeRecapsByRound.set(round, frames.length);
                     frames.push({...preparation, at_ms: frame.at_ms, seats, exchangeRecap: true, captures: []});
                 }
             }
         }
         frames.push(frame);
     }
-    return {frames, exchangesByRound};
+    return {frames, exchangesByRound, exchangeRecapsByRound};
 }
