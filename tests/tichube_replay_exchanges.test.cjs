@@ -10,6 +10,10 @@ vm.runInContext(script, context);
 const prepare = context.prepareReplayExchangePlayback;
 const nextFrame = (playback, index, player) =>
     context.nextReplayFrameIndex(playback.frames, index, playback.exchangeRecapsByRound, player);
+const declarationAt = (frame, player = null) => {
+    const declaration = context.replayDeclaration(frame, player);
+    return declaration && {call: declaration.call, players: Array.from(declaration.players)};
+};
 const visible = (events, frame) => JSON.parse(JSON.stringify(context.visibleReplayExchanges(events, frame)));
 
 const suits = ["별", "하트", "번개", "구름"];
@@ -80,7 +84,7 @@ test("steps directly from the first hand to the exchange when nobody declares gr
     assert.equal(nextFrame(result, 0), 2);
     assert.equal(nextFrame(result, 2), 4);
     assert.equal(nextFrame(result, 4), 5);
-    assert.ok(result.frames.every(entry => !entry.grandDeclarations));
+    assert.ok(result.frames.every(entry => !entry.declaration));
 });
 
 test("stops on each distinct declaration, including one recorded with the first exchange", () => {
@@ -94,18 +98,44 @@ test("stops on each distinct declaration, including one recorded with the first 
         frame("LATI", opening, {round: 2, seats: firstCall.seats}),
     ]);
     assert.equal(nextFrame(result, 0), 1);
-    assert.deepEqual(Array.from(result.frames[1].grandDeclarations), [0]);
-    assert.equal(result.frames[2].grandDeclarations, undefined);
+    assert.deepEqual(declarationAt(result.frames[1]), {call: "grand", players: [0]});
+    assert.equal(result.frames[2].declaration, undefined);
     assert.equal(nextFrame(result, 1), 3);
     assert.equal(nextFrame(result, 0, 2), 3);
     assert.equal(nextFrame(result, 0, 1), 4);
-    assert.deepEqual(Array.from(result.frames[3].grandDeclarations), [2]);
+    assert.deepEqual(declarationAt(result.frames[3]), {call: "grand", players: [2]});
     assert.equal(result.frames[3].seats[2].hand.length, 8);
     assert.deepEqual(visible(result.exchangesByRound.get(1), 3), []);
     assert.equal(nextFrame(result, 3), 4);
     assert.equal(nextFrame(result, 4), 5);
     assert.equal(nextFrame(result, 5), 6);
-    assert.deepEqual(Array.from(result.frames[7].grandDeclarations), [0]);
+    assert.deepEqual(declarationAt(result.frames[7]), {call: "grand", players: [0]});
+});
+
+test("announces each new small Tichu once per round, including on a card play", () => {
+    const openingPlay = {by: 1, cards: [after[1].at(-1)]};
+    const opening = frame("PLAY", after.map((hand, i) => i === 1 ? hand.slice(0, -1) : hand), {plays: [openingPlay]});
+    opening.seats[1].call = "tichu";
+    const secondCall = structuredClone(opening);
+    secondCall.seats[3].call = "tichu";
+    const result = prepare([
+        frame("EXCHANGE", dealt), opening, opening, secondCall,
+        frame("EXCHANGE", dealt, {round: 2}), {...opening, round: 2},
+    ]);
+    const recap = result.exchangeRecapsByRound.get(1);
+    assert.equal(declarationAt(result.frames[recap]), undefined);
+    assert.deepEqual(declarationAt(result.frames[recap + 1]), {call: "tichu", players: [1]});
+    assert.deepEqual(result.frames[recap + 1].plays, [openingPlay]);
+    assert.equal(declarationAt(result.frames[recap + 1], 3), undefined);
+    assert.deepEqual(declarationAt(result.frames[recap + 1], 1), {call: "tichu", players: [1]});
+    assert.equal(declarationAt(result.frames[recap + 2]), undefined);
+    assert.deepEqual(declarationAt(result.frames[recap + 3]), {call: "tichu", players: [3]});
+    assert.deepEqual(declarationAt(result.frames.at(-1)), {call: "tichu", players: [1]});
+
+    const partial = prepare([opening, opening, secondCall]);
+    assert.equal(declarationAt(partial.frames[0]), undefined);
+    assert.equal(declarationAt(partial.frames[1]), undefined);
+    assert.deepEqual(declarationAt(partial.frames[2]), {call: "tichu", players: [3]});
 });
 
 test("preserves known exchanges when an incomplete or inconsistent archive cannot establish ownership", () => {

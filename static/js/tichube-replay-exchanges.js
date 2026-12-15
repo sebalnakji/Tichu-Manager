@@ -44,8 +44,10 @@ function visibleReplayExchanges(events, frameIndex) {
     return [...pairs.values()];
 }
 
-function replayGrandCallers(frame, player) {
-    return (frame.grandDeclarations ?? []).filter(by => player === null || by === player);
+function replayDeclaration(frame, player) {
+    const declaration = frame.declaration;
+    if (!declaration || player === null) return declaration;
+    return declaration.players.includes(player) ? {...declaration, players: [player]} : undefined;
 }
 
 function nextReplayFrameIndex(frames, index, exchangeRecapsByRound, player = null) {
@@ -53,7 +55,7 @@ function nextReplayFrameIndex(frames, index, exchangeRecapsByRound, player = nul
     if (frame.phase === "LATI") {
         for (let i = index + 1; i < frames.length; i++) {
             const next = frames[i];
-            if (next.round !== frame.round || next.phase !== "LATI" || replayGrandCallers(next, player).length) return i;
+            if (next.round !== frame.round || next.phase !== "LATI" || replayDeclaration(next, player)) return i;
         }
     }
     const recap = exchangeRecapsByRound.get(frame.round) ?? index;
@@ -64,15 +66,17 @@ function prepareReplayExchangePlayback(recordedFrames) {
     const frames = [];
     const exchangesByRound = new Map();
     const exchangeRecapsByRound = new Map();
-    let round, preparation, before, started, events, grandCalled;
+    let round, preparation, before, started, events, grandCalled, tichuCalled;
     for (const frame of recordedFrames) {
-        if (frame.round !== round) {
+        const continuesRound = frame.round === round;
+        if (!continuesRound) {
             round = frame.round;
             preparation = null;
             before = null;
             started = false;
             events = [];
             grandCalled = new Set();
+            tichuCalled = new Set();
             exchangesByRound.set(round, events);
         }
         const preparing = frame.phase === "LATI" || frame.phase === "EXCHANGE";
@@ -85,7 +89,8 @@ function prepareReplayExchangePlayback(recordedFrames) {
         // The last declaration and the phase change can share one snapshot.
         if (leavingLati && grandDeclarations.length) {
             const seats = preparation.seats.map((seat, i) => grandCalled.has(i) ? {...seat, call: "grand"} : seat);
-            frames.push({...preparation, at_ms: frame.at_ms, seats, grandDeclarations});
+            const declaration = {call: "grand", players: grandDeclarations};
+            frames.push({...preparation, at_ms: frame.at_ms, seats, declaration});
         }
         if (preparing || opening) {
             for (const event of frame.exchanges) {
@@ -109,7 +114,17 @@ function prepareReplayExchangePlayback(recordedFrames) {
                 }
             }
         }
-        frames.push(frame.phase === "LATI" && grandDeclarations.length ? {...frame, grandDeclarations} : frame);
+        let declaration;
+        if (frame.phase === "LATI" && grandDeclarations.length) {
+            declaration = {call: "grand", players: grandDeclarations};
+        }
+        if (frame.phase === "PLAY" || frame.phase === "DRAGON") {
+            const callers = frame.seats.flatMap((seat, i) => seat.call === "tichu" && !tichuCalled.has(i) ? [i] : []);
+            for (const by of callers) tichuCalled.add(by);
+            // A partial replay can start with a declaration already in effect.
+            if (continuesRound && callers.length) declaration = {call: "tichu", players: callers};
+        }
+        frames.push(declaration ? {...frame, declaration} : frame);
     }
     return {frames, exchangesByRound, exchangeRecapsByRound};
 }

@@ -161,20 +161,31 @@
     .replay-team[data-team="B"] { background: var(--replay-team-b-bg); color: var(--replay-team-b); }
     .replay-player-name[data-call="tichu"] { color: var(--replay-tichu); }
     .replay-player-name[data-call="grand"] { color: var(--replay-grand); }
-    .replay-grand-impact {
-        --replay-grand: #f3e8ff;
+    .replay-call-impact {
         padding: .85rem 1rem;
-        border: 1px solid #b17ee8;
+        border: 1px solid var(--replay-call-border);
         border-radius: 1rem;
+    }
+    .replay-call-impact[data-call="grand"] {
+        --replay-grand: #f3e8ff;
+        --replay-call-border: #b17ee8;
+        --replay-call-glow: #a855f799;
         background: radial-gradient(ellipse at top left, #6b2b97, #321454 75%);
         color: #faf5ff;
     }
-    @media (prefers-reduced-motion: no-preference) {
-        .replay-grand-impact { animation: replay-grand-reveal .45s ease-out both; }
+    .replay-call-impact[data-call="tichu"] {
+        --replay-tichu: #fef3c7;
+        --replay-call-border: #f3ba49;
+        --replay-call-glow: #f59e0b88;
+        background: radial-gradient(ellipse at top left, #794510, #3d240f 75%);
+        color: #fffbeb;
     }
-    @keyframes replay-grand-reveal {
-        from { opacity: 0; transform: translateY(.3rem) scale(.98); box-shadow: 0 0 1.25rem #a855f799; }
-        to { opacity: 1; transform: none; box-shadow: 0 0 .6rem #a855f733; }
+    @media (prefers-reduced-motion: no-preference) {
+        .replay-call-impact { animation: replay-call-reveal .45s ease-out both; }
+    }
+    @keyframes replay-call-reveal {
+        from { opacity: 0; transform: translateY(.3rem) scale(.98); box-shadow: 0 0 1.25rem var(--replay-call-glow); }
+        to { opacity: 1; transform: none; box-shadow: 0 0 .6rem transparent; }
     }
     .replay-cards { display: flex; flex-wrap: wrap; gap: .3rem; }
     .replay-card {
@@ -370,7 +381,7 @@
                 <p id="replay-note" class="text-sm replay-muted mt-1" hidden></p>
             </section>
 
-            <div id="replay-grand-call" role="status" class="mb-3" hidden></div>
+            <div id="replay-call-announcement" role="status" class="mb-3" hidden></div>
             <div id="replay-overview">
                 <section aria-labelledby="replay-board-title" id="replay-board" class="replay-board rounded-2xl p-4 mb-3" hidden>
                     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -424,7 +435,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="/static/js/tichube-replay-exchanges.js?v=3"></script>
+<script src="/static/js/tichube-replay-exchanges.js?v=4"></script>
 <script src="/static/js/tichube-replay-turns.js?v=3"></script>
 <script>
     (() => {
@@ -755,15 +766,16 @@
             return perspective.value === '' ? null : Number(perspective.value);
         }
 
-        function showGrandDeclaration(frame, player) {
-            const notice = get('grand-call');
-            const callers = replayGrandCallers(frame, player);
-            notice.hidden = !callers.length;
-            if (notice.hidden) return;
-            const impact = element('div', 'replay-grand-impact');
+        function showDeclaration(declaration) {
+            const notice = get('call-announcement');
+            notice.hidden = !declaration;
+            if (!declaration) return;
+            const impact = element('div', 'replay-call-impact');
+            impact.dataset.call = declaration.call;
             const names = element('div', 'mt-1 flex flex-wrap gap-x-4 gap-y-2 font-bold');
-            names.append(...callers.map(by => playerLabel(by, 'grand')));
-            impact.append(element('p', 'text-xl font-black', '라지 티츄 선언'), names);
+            names.append(...declaration.players.map(by => playerLabel(by, declaration.call)));
+            const title = declaration.call === 'tichu' ? '스몰 티츄 선언' : '라지 티츄 선언';
+            impact.append(element('p', 'text-xl font-black', title), names);
             notice.replaceChildren(impact);
         }
 
@@ -773,7 +785,7 @@
             const perspectiveRow = get('perspective-row');
             const start = get('start');
             if (mobileLayout.matches) {
-                get('grand-call').before(perspectiveRow);
+                get('call-announcement').before(perspectiveRow);
                 content.append(start, controls);
             } else {
                 content.prepend(start, controls);
@@ -796,7 +808,7 @@
 
             const player = selectedPlayer();
             const fixed = player !== null;
-            showGrandDeclaration(frame, player);
+            showDeclaration(replayDeclaration(frame, player));
             get('note').hidden = fixed || frame.wish === null;
             if (!get('note').hidden) {
                 get('note').textContent =
@@ -820,7 +832,7 @@
             if (index >= frames.length - 1) { pause(); return; }
             const frame = frames[index];
             const recordedDelay = (frames[index + 1].at_ms - frame.at_ms) / Number(get('speed').value);
-            const minimumDelay = frame.exchangeRecap ? 1500 : replayGrandCallers(frame, selectedPlayer()).length ? 1200 : 20;
+            const minimumDelay = frame.exchangeRecap ? 1500 : replayDeclaration(frame, selectedPlayer()) ? 1200 : 20;
             timer = setTimeout(() => {
                 showFrame(index + 1);
                 advance();
@@ -856,8 +868,12 @@
         get('next').addEventListener('click', () => {
             pause();
             const frame = frames[index];
-            showFrame(nextReplayFrameIndex(frames, index, exchangeRecapsByRound, selectedPlayer()));
-            if (frame.phase === 'LATI' || frame.exchangeRecap || frames[index].exchangeRecap) page.scrollTop = 0;
+            const player = selectedPlayer();
+            showFrame(nextReplayFrameIndex(frames, index, exchangeRecapsByRound, player));
+            const next = frames[index];
+            if (frame.phase === 'LATI' || frame.exchangeRecap || next.exchangeRecap || replayDeclaration(next, player)) {
+                page.scrollTop = 0;
+            }
         });
         mobileLayout.addEventListener('change', arrangeControls);
         arrangeControls();
