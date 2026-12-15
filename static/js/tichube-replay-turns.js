@@ -62,15 +62,16 @@ function replayNewPlays(previousPlays, plays) {
     return changedAt === -1 ? [] : plays.slice(changedAt);
 }
 
-function replayHandBeforePlay(frame, before, play, newPlays) {
+function replayHandAfterPlay(frame, before, play, newPlays) {
     const remaining = frame.seats[play.by].hand;
     if (remaining && remaining.length + play.cards.length <= 14 &&
         play.cards.every(card => !remaining.includes(card))) {
-        return [...remaining, ...play.cards];
+        return remaining;
     }
     const hand = before?.seats[play.by].hand;
     return hand && newPlays.filter(item => item.by === play.by).length === 1 &&
-        play.cards.every(card => hand.includes(card)) ? hand : null;
+        play.cards.every(card => hand.includes(card))
+        ? hand.filter(card => !play.cards.includes(card)) : null;
 }
 
 function getReplayTurnHistory(frames) {
@@ -98,7 +99,7 @@ function getReplayTurnHistory(frames) {
         }
         const lastPlayByPlayer = new Map(newPlays.map(play => [play.by, play]));
         for (const [by, play] of lastPlayByPlayer) {
-            byPlayer[by] = {by, cards: play.cards, hand: replayHandBeforePlay(frame, before, play, newPlays)};
+            byPlayer[by] = {by, cards: play.cards, hand: replayHandAfterPlay(frame, before, play, newPlays)};
         }
         const passer = passes.includes(before?.turn) ? before.turn : passes.length === 1 ? passes[0] : null;
         const actor = newPlays.at(-1)?.by ?? passer;

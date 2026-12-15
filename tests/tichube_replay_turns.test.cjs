@@ -48,7 +48,7 @@ function frame(hands, options = {}) {
     };
 }
 
-test("keeps the previous actor's starting hand through playback and clears it in the next round", () => {
+test("keeps the previous actor's remaining hand through playback and clears it in the next round", () => {
     const original = [play.cards.concat("구름 Q"), ["별 3"], ["번개 7"], bomb.cards.concat("용")];
     const remaining = [["구름 Q"], ...original.slice(1)];
     const pass = frame(remaining, {turn: 2, plays: [play]});
@@ -64,19 +64,21 @@ test("keeps the previous actor's starting hand through playback and clears it in
         frame(original, {round: 2}),
     ]);
     assert.equal(turns[0], null);
-    assert.deepEqual(turns[1], {by: 0, cards: play.cards, hand: ["구름 Q", ...play.cards]});
+    assert.deepEqual(turns[1], {by: 0, cards: play.cards, hand: ["구름 Q"]});
     assert.deepEqual(turns[2], turns[1]);
     assert.deepEqual(turns[3], {by: 1, cards: [], hand: ["별 3"]});
-    assert.deepEqual(turns[4], {by: 3, cards: bomb.cards, hand: ["용", ...bomb.cards]});
+    assert.deepEqual(turns[4], {by: 3, cards: bomb.cards, hand: ["용"]});
     assert.deepEqual(turns[5], turns[4]);
     assert.equal(turns[6], null);
 });
 
-test("uses a recorded starting hand when the remaining hand was not saved", () => {
-    const original = [play.cards.concat("구름 Q"), [], [], []];
+test("subtracts the exact cards from the starting hand when the remaining hand was not saved", () => {
+    const original = [play.cards.concat("구름 2"), [], [], []];
     const missing = [null, [], [], []];
     assert.deepEqual(previousTurns([frame(original), frame(missing, {turn: 1, plays: [play]})])[1],
-        {by: 0, cards: play.cards, hand: original[0]});
+        {by: 0, cards: play.cards, hand: ["구름 2"]});
+    assert.deepEqual(previousTurns([frame([play.cards, [], [], []]), frame(missing, {plays: [play]})])[1],
+        {by: 0, cards: play.cards, hand: []});
     assert.deepEqual(previousTurns([frame(missing, {turn: 1, plays: [play]})])[0],
         {by: 0, cards: play.cards, hand: null});
 });
@@ -90,9 +92,9 @@ test("keeps each player's own play or pass across other actions and resets at th
         passing,
         frame(afterBoth, {round: 2, turn: 1}),
     ]);
-    assert.deepEqual(turns[0].byPlayer[0], {by: 0, cards: play.cards, hand: ["구름 Q", ...play.cards]});
+    assert.deepEqual(turns[0].byPlayer[0], {by: 0, cards: play.cards, hand: ["구름 Q"]});
     assert.deepEqual(turns[1].byPlayer[0], turns[0].byPlayer[0]);
-    assert.deepEqual(turns[1].byPlayer[3], {by: 3, cards: bomb.cards, hand: ["용", ...bomb.cards]});
+    assert.deepEqual(turns[1].byPlayer[3], {by: 3, cards: bomb.cards, hand: ["용"]});
     assert.deepEqual(turns[1].byPlayer[1], {by: 1, cards: [], hand: ["별 3"]});
     assert.equal(turns[1].byPlayer[2], null);
     assert.deepEqual(turns[2].byPlayer, []);

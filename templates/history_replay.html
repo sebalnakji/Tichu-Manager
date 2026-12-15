@@ -409,7 +409,7 @@
 
 {% block extra_scripts %}
 <script src="/static/js/tichube-replay-exchanges.js"></script>
-<script src="/static/js/tichube-replay-turns.js?v=2"></script>
+<script src="/static/js/tichube-replay-turns.js?v=3"></script>
 <script>
     (() => {
         const matchId = {{ match_id }};
@@ -668,12 +668,12 @@
             } else {
                 result.append(element('span', 'replay-pass-label text-xs', '패스'));
             }
-            const startingHand = element('div', 'mt-3 space-y-1');
-            startingHand.append(element('p', 'replay-muted text-xs font-bold',
-                cards.length ? '내기 전 손패' : '패스할 때 손패'));
-            startingHand.append(hand?.length ? cardList(sortedCards(hand)) :
+            const actionHand = element('div', 'mt-3 space-y-1');
+            actionHand.append(element('p', 'replay-muted text-xs font-bold',
+                cards.length ? '남은 손패' : '패스할 때 손패'));
+            actionHand.append(hand?.length ? cardList(sortedCards(hand)) :
                 element('p', 'replay-muted text-sm', hand ? '남은 카드 없음' : '손패 기록 없음'));
-            get(panelName + '-body').replaceChildren(...content, result, startingHand);
+            get(panelName + '-body').replaceChildren(...content, result, actionHand);
         }
 
         function showFixedPerspective(frame, playerIndex) {
