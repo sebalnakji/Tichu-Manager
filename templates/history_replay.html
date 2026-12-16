@@ -777,10 +777,7 @@
                 table.replaceChildren(play);
             } else if (frame.phase === 'PLAY' && frame.turn !== null) {
                 const leader = element('p', 'replay-board-note text-sm font-bold');
-                const name = element('span', 'replay-player-name', players[frame.turn].name);
-                const call = frame.seats[frame.turn].call;
-                if (callLabels[call]) name.dataset.call = call;
-                leader.append(name, ' 선');
+                leader.append(playerLabel(frame.turn, frame.seats[frame.turn].call), ' 선');
                 table.replaceChildren(leader);
             } else {
                 table.replaceChildren();
