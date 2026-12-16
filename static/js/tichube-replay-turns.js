@@ -29,6 +29,20 @@ function replayRankCombination(ranks) {
     return null;
 }
 
+function replayPhoenixRank(cards) {
+    if (cards.length < 2 || cards.filter(card => card === '봉황').length !== 1) return null;
+    const ranks = cards.filter(card => card !== '봉황').map(card => readReplayCard(card)?.rank);
+    if (ranks.includes(undefined)) return null;
+    const candidates = replayRanks.map((_, i) => i + 2).filter(rank => replayRankCombination([...ranks, rank]));
+    if (candidates.length === 1) return candidates[0];
+    const ordered = candidates.filter(rank => {
+        const values = cards.map(card => card === '봉황' ? rank : readReplayCard(card).rank);
+        return values.every((value, i) => !i || value >= values[i - 1]) ||
+            values.every((value, i) => !i || value <= values[i - 1]);
+    });
+    return ordered.length === 1 ? ordered[0] : null;
+}
+
 function getReplayCombination(cards) {
     if (!cards.length) return null;
     if (cards.length === 1) {
@@ -62,6 +76,50 @@ function replayNewPlays(previousPlays, plays) {
     return changedAt === -1 ? [] : plays.slice(changedAt);
 }
 
+function replayPassers(before, frame) {
+    if (before?.phase !== 'PLAY' || frame.phase !== 'PLAY') return [];
+    return frame.seats.flatMap((seat, i) => seat.passed && !before.seats[i].passed ? [i] : []);
+}
+
+function prepareReplayTrickFrames(recordedFrames) {
+    const frames = [];
+    recordedFrames.forEach((frame, index) => {
+        const before = recordedFrames[index - 1];
+        if (before?.round !== frame.round || before.phase !== 'PLAY' || frame.phase !== 'PLAY' || !before.plays.length) {
+            frames.push(frame);
+            return;
+        }
+
+        const opening = frame.plays[0];
+        if (opening) {
+            const table = new Set(before.plays.flatMap(play => play.cards));
+            const collected = frame.captures.some(capture => [...table].every(card => capture.cards.includes(card)));
+            if (!collected || frame.plays.some(play => play.cards.some(card => table.has(card)))) {
+                frames.push(frame);
+                return;
+            }
+        }
+
+        const passers = replayPassers(before, frame);
+        if (passers.length) {
+            // Keep the cards from before the reset only while the recorded pass is shown.
+            const seats = before.seats.map((seat, i) => passers.includes(i) ? {...seat, passed: true} : seat);
+            frames.push({...before, at_ms: frame.at_ms, seats, captures: [], exchanges: [], closingPass: true});
+        }
+
+        if (!opening) {
+            frames.push({...frame, leadStart: frame.turn !== null});
+            return;
+        }
+
+        // Some snapshots contain both collection of the previous trick and the first new play.
+        const seats = before.seats.map(seat => ({...seat, passed: false}));
+        frames.push({...before, at_ms: frame.at_ms, seats, turn: opening.by, plays: [], captures: [], exchanges: [], leadStart: true});
+        frames.push(passers.length ? {...frame, passesShown: true} : frame);
+    });
+    return frames;
+}
+
 function replayHandAfterPlay(frame, before, play, newPlays) {
     const remaining = frame.seats[play.by].hand;
     if (remaining && remaining.length + play.cards.length <= 14 &&
@@ -90,9 +148,7 @@ function getReplayTurnHistory(frames) {
         }
 
         const newPlays = replayNewPlays(before?.plays ?? [], frame.plays);
-        const passes = before?.phase === 'PLAY' && frame.phase === 'PLAY'
-            ? frame.seats.flatMap((seat, i) => seat.passed && !before.seats[i].passed ? [i] : [])
-            : [];
+        const passes = frame.passesShown ? [] : replayPassers(before, frame);
         if (newPlays.length || passes.length) byPlayer = [...byPlayer];
         for (const by of passes) {
             byPlayer[by] = {by, cards: [], hand: before.seats[by].hand ?? frame.seats[by].hand};

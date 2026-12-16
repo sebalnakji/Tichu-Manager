@@ -43,10 +43,45 @@ const bomb = {by: 3, cards: ["별 4", "하트 4", "번개 4", "구름 4"]};
 
 function frame(hands, options = {}) {
     return {
-        phase: "PLAY", round: 1, turn: 0, plays: [],
+        phase: "PLAY", round: 1, turn: 0, plays: [], captures: [], exchanges: [],
         seats: hands.map(hand => ({hand, passed: false})), ...options,
     };
 }
+
+test("places the Phoenix at the missing rank or retains the recorded placement when ambiguous", () => {
+    const rank = context.replayPhoenixRank;
+    assert.equal(rank(["봉황", "별 4", "구름 5", "하트 7", "번개 8"]), 6);
+    assert.equal(rank(["별 7", "봉황", "구름 7"]), 7);
+    assert.equal(rank(["별 4", "구름 5", "하트 6", "번개 7", "봉황"]), 8);
+    assert.equal(rank(["별 4", "하트 6", "구름 5", "봉황", "번개 7"]), null);
+    assert.equal(rank(["봉황"]), null);
+});
+
+test("keeps the recorded closing pass, empty lead and opening play in order", () => {
+    const hands = [["별 A"], ["하트 A"], ["구름 A"], ["번개 A"]];
+    const before = frame(hands, {at_ms: 100, turn: 2, plays: [play]});
+    const cleared = frame(hands, {at_ms: 200, turn: 0, captures: [{by: 0, cards: play.cards}]});
+    cleared.seats[2].passed = true;
+    const newPlay = {by: 0, cards: ["별 A"]};
+    const openings = [frame(hands, {at_ms: 300, turn: 1, plays: [newPlay]}),
+        {...cleared, turn: 1, plays: [newPlay]}];
+    for (const [i, opening] of openings.entries()) {
+        const raw = i === 0 ? [before, cleared, opening] : [before, opening];
+        const stages = context.prepareReplayTrickFrames(raw);
+        assert.equal(stages.length, 4);
+        assert.equal(stages[1].closingPass, true);
+        assert.deepEqual(stages[1].plays, [play]);
+        assert.equal(stages[2].leadStart, true);
+        assert.equal(stages[2].turn, 0);
+        assert.equal(stages[2].plays.length, 0);
+        assert.deepEqual(stages[3].plays, [newPlay]);
+        const history = turnHistory(stages);
+        assert.equal(history[1].previous.by, 2);
+        assert.equal(history[1].previous.cards.length, 0);
+        assert.equal(history[3].previous.by, 0);
+        assert.equal(raw[0].seats[2].passed, false);
+    }
+});
 
 test("keeps the previous actor's remaining hand through playback and clears it in the next round", () => {
     const original = [play.cards.concat("구름 Q"), ["별 3"], ["번개 7"], bomb.cards.concat("용")];

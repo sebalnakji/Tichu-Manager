@@ -41,6 +41,8 @@ test("recovers all twelve transfers for a saved replay with only pre/post hands"
     assert.equal(result.exchangeRecapsByRound.get(1), 1);
     assert.equal(result.frames[1].exchangeRecap, true);
     assert.deepEqual(Array.from(result.frames[1].seats, seat => Array.from(seat.hand)), after);
+    assert.deepEqual(Array.from(result.exchangeBeforeByRound.get(1).seats, seat => Array.from(seat.hand)).map(hand => hand.sort()),
+        dealt.map(hand => [...hand].sort()));
     const events = result.exchangesByRound.get(1);
     assert.deepEqual(visible(events, 0), []);
     assert.deepEqual(visible(events, 1).map(({frame, ...transfer}) => transfer), transfers);
@@ -73,6 +75,15 @@ test("shows opening hands when the exchange identities are missing", () => {
     assert.equal(recap, 1);
     assert.deepEqual(Array.from(result.frames[recap].seats, seat => Array.from(seat.hand)), after);
     assert.deepEqual(visible(result.exchangesByRound.get(1), recap), []);
+});
+
+test("recovers before-exchange hands from verified transfers when the initial snapshot is inconsistent", () => {
+    const duplicate = [dealt[0], [dealt[0][0], ...dealt[1].slice(1)], ...dealt.slice(2)];
+    const result = prepare([frame("EXCHANGE", duplicate), frame("PLAY", after, {exchanges: transfers})]);
+    const before = result.exchangeBeforeByRound.get(1);
+    assert.deepEqual(Array.from(before.seats, seat => Array.from(seat.hand)).map(hand => hand.sort()),
+        dealt.map(hand => [...hand].sort()));
+    assert.equal(duplicate[0][0], duplicate[1][0]);
 });
 
 test("steps directly from the first hand to the exchange when nobody declares grand Tichu", () => {

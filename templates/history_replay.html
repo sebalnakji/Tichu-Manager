@@ -287,7 +287,8 @@
         color: var(--replay-accent);
         font-weight: 800;
     }
-    .replay-recent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .replay-recent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); min-height: 3.4rem; }
+    #replay-recent[data-empty] { visibility: hidden; }
     .replay-recent-team {
         padding: .1rem .25rem;
         font-size: .65rem;
@@ -300,6 +301,8 @@
         padding: .18rem .35rem;
     }
     .replay-seat-picker:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .replay-exchange-compare:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .replay-exchange-compare button[aria-pressed="true"] { border-color: var(--replay-accent); color: var(--replay-accent); font-weight: 800; }
     .replay-seek { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .65rem; }
     .replay-seek #replay-position { grid-column: 1 / -1; min-width: 0; }
     /* Older iOS versions can still zoom a double tap with manipulation alone. */
@@ -343,6 +346,7 @@
             text-overflow: ellipsis;
         }
         .replay-board { padding: .65rem .75rem; margin-bottom: .6rem; }
+        #replay-stage[data-exchange-comparison] .replay-hand-pile { min-height: 7rem; }
         #replay-table-pass:not([hidden]) {
             border-top: 1px solid #408372;
             padding-top: .45rem;
@@ -467,6 +471,11 @@
                 </section>
 
                 <div id="replay-call-announcement" role="status" class="mb-3" hidden></div>
+                <div id="replay-exchange-compare" class="replay-exchange-compare mb-2 gap-1" role="group"
+                     aria-label="교환 전후 비교" hidden>
+                    <button id="replay-exchange-before" class="replay-button rounded-lg px-2 text-sm" type="button">교환 전</button>
+                    <button id="replay-exchange-after" class="replay-button rounded-lg px-2 text-sm" type="button">교환 후</button>
+                </div>
                 <div id="replay-overview">
                     <section aria-labelledby="replay-board-title" id="replay-board" class="replay-board rounded-2xl p-4 mb-3" hidden>
                         <div class="replay-board-heading flex flex-wrap items-center justify-between gap-2">
@@ -527,9 +536,9 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="/static/js/tichube-replay-exchanges.js?v=4"></script>
-<script src="/static/js/tichube-replay-turns.js?v=3"></script>
-<script src="/static/js/tichube-replay-navigation.js?v=2"></script>
+<script src="/static/js/tichube-replay-exchanges.js?v=5"></script>
+<script src="/static/js/tichube-replay-turns.js?v=4"></script>
+<script src="/static/js/tichube-replay-navigation.js?v=3"></script>
 <script>
     (() => {
         const matchId = {{ match_id }};
@@ -562,10 +571,11 @@
         };
         const cardRanks = ['개', '참새', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '봉황', '용'];
         const cardSuits = Object.keys(suits);
-        let players, seatOrder, frames, exchangesByRound, exchangeRecapsByRound, turnHistory, index = 0, timer;
+        let players, seatOrder, frames, exchangesByRound, exchangeBeforeByRound, exchangeRecapsByRound, turnHistory, index = 0, timer;
         let shownPass = null;
         let exchangeSeat = 0;
         let exchangeSeatRound;
+        let exchangeComparisonMode;
 
         function element(tag, classes, text) {
             const node = document.createElement(tag);
@@ -627,10 +637,10 @@
             return list;
         }
 
-        function sortedCards(cards) {
+        function sortedCards(cards, phoenixRank = null) {
             const ordered = cards.map(card => {
                 const [suit, face] = card.split(' ');
-                const rank = cardRanks.indexOf(face ?? suit);
+                const rank = card === '봉황' && phoenixRank !== null ? phoenixRank : cardRanks.indexOf(face ?? suit);
                 const suitIndex = cardSuits.indexOf(suit);
                 return {
                     card,
@@ -640,6 +650,12 @@
             });
             ordered.sort((left, right) => left.rank - right.rank || left.suit - right.suit);
             return ordered.map(entry => entry.card);
+        }
+
+        function sortedPlayedCards(cards) {
+            if (cards.length < 2 || !cards.includes('봉황')) return sortedCards(cards);
+            const rank = replayPhoenixRank(cards);
+            return rank === null ? cards : sortedCards(cards, rank);
         }
 
         function exchangeList(label, events, playerKey, team, seats) {
@@ -696,7 +712,7 @@
                 panel.append(details);
             }
 
-            const hand = element('div', 'mt-2');
+            const hand = element('div', 'replay-hand-pile mt-2');
             hand.append(seat.hand?.length ? cardList(sortedCards(seat.hand)) :
                 element('p', 'replay-muted text-sm', seat.hand ? '남은 카드 없음' : '손패 기록 없음'));
             panel.append(hand);
@@ -751,7 +767,7 @@
             combination.textContent = last ? getReplayCombination(last.cards) ?? '조합 확인 불가' : '';
             const table = get('table');
             if (last) {
-                const play = move(playerLabel(last.by, frame.seats[last.by].call), sortedCards(last.cards), true);
+                const play = move(playerLabel(last.by, frame.seats[last.by].call), sortedPlayedCards(last.cards), true);
                 if (enhancedReplay && last.cards.length > 1) {
                     const cards = play.lastElementChild;
                     cards.tabIndex = 0;
@@ -759,8 +775,15 @@
                     cards.setAttribute('aria-label', '테이블 카드');
                 }
                 table.replaceChildren(play);
+            } else if (frame.phase === 'PLAY' && frame.turn !== null) {
+                const leader = element('p', 'replay-board-note text-sm font-bold');
+                const name = element('span', 'replay-player-name', players[frame.turn].name);
+                const call = frame.seats[frame.turn].call;
+                if (callLabels[call]) name.dataset.call = call;
+                leader.append(name, ' 선');
+                table.replaceChildren(leader);
             } else {
-                table.replaceChildren(element('p', 'replay-board-note text-sm', '테이블이 비어 있습니다.'));
+                table.replaceChildren();
             }
             if (enhancedReplay) return;
             const prior = frame.plays.slice(0, -1);
@@ -768,7 +791,7 @@
             if (earlier.hidden) earlier.open = false;
             get('earlier-cards').replaceChildren(
                 ...prior.map(play => move(playerLabel(play.by, frame.seats[play.by].call),
-                    sortedCards(play.cards), false, getReplayCombination(play.cards) ?? ''))
+                    sortedPlayedCards(play.cards), false, getReplayCombination(play.cards) ?? ''))
             );
         }
 
@@ -803,7 +826,7 @@
             const result = element('div', 'mt-2 space-y-1');
             if (cards.length) {
                 result.append(element('p', 'replay-muted text-xs font-bold', '낸 카드'),
-                    cardList(sortedCards(cards)));
+                    cardList(sortedPlayedCards(cards)));
             } else {
                 result.append(element('span', 'replay-pass-label text-xs', '패스'));
             }
@@ -819,10 +842,11 @@
             let turnLabel = '';
             if (frame.phase === 'DRAGON' && frame.dragon === playerIndex) turnLabel = '용 카드를 넘길 차례';
             if (frame.phase === 'PLAY' && frame.turn === playerIndex) turnLabel = '현재 차례';
-            get('fixed-hand').replaceChildren(makeHand(playerIndex, frame.seats, turnLabel));
+            const display = exchangeDisplay(frame);
+            get('fixed-hand').replaceChildren(makeHand(playerIndex, display.seats, turnLabel));
             showTurnAction('fixed-action', turnHistory[index].byPlayer[playerIndex]);
 
-            const exchanges = visibleReplayExchanges(exchangesByRound.get(frame.round), index);
+            const exchanges = visibleReplayExchanges(exchangesByRound.get(frame.round), display.eventIndex);
             const ownExchanges = exchanges.filter(event => event.sender === playerIndex || event.receiver === playerIndex);
             const preparing = frame.phase === 'LATI' || frame.phase === 'EXCHANGE';
             const history = get('fixed-exchange');
@@ -842,15 +866,36 @@
         }
 
         function hasExchangeSeatPicker(frame, player) {
-            return enhancedReplay && mobileLayout.matches && player === null && frame.exchangeRecap;
+            return enhancedReplay && mobileLayout.matches && player === null && frame.phase === 'EXCHANGE';
+        }
+
+        function exchangeDisplay(frame) {
+            if (!enhancedReplay || frame.phase !== 'EXCHANGE') return {seats: frame.seats, eventIndex: index};
+            const recap = exchangeRecapsByRound.get(frame.round);
+            const mode = exchangeComparisonMode ?? (frame.exchangeRecap ? 'after' : 'before');
+            const snapshot = mode === 'after' ? frames[recap] : exchangeBeforeByRound.get(frame.round);
+            return {seats: (snapshot ?? frame).seats, eventIndex: recap ?? index};
+        }
+
+        function showExchangeComparison(frame) {
+            const active = enhancedReplay && frame.phase === 'EXCHANGE';
+            get('exchange-compare').hidden = !active;
+            stage.toggleAttribute('data-exchange-comparison', active);
+            if (!active) return;
+            const mode = exchangeComparisonMode ?? (frame.exchangeRecap ? 'after' : 'before');
+            get('exchange-before').disabled = !exchangeBeforeByRound.has(frame.round);
+            get('exchange-after').disabled = !exchangeRecapsByRound.has(frame.round);
+            get('exchange-before').setAttribute('aria-pressed', String(mode === 'before'));
+            get('exchange-after').setAttribute('aria-pressed', String(mode === 'after'));
         }
 
         function showPreparingHands(frame, exchangeEvents) {
             const picker = get('exchange-seat-picker');
             picker.hidden = !hasExchangeSeatPicker(frame, null);
-            const exchanges = visibleReplayExchanges(exchangeEvents, index);
+            const display = exchangeDisplay(frame);
+            const exchanges = visibleReplayExchanges(exchangeEvents, display.eventIndex);
             if (picker.hidden) {
-                get('hands').replaceChildren(...seatOrder.map(i => makeHand(i, frame.seats, '', exchanges)));
+                get('hands').replaceChildren(...seatOrder.map(i => makeHand(i, display.seats, '', exchanges)));
                 return;
             }
             if (exchangeSeatRound !== frame.round) {
@@ -860,7 +905,7 @@
             for (const button of picker.children) {
                 button.setAttribute('aria-pressed', String(Number(button.value) === exchangeSeat));
             }
-            get('hands').replaceChildren(makeHand(exchangeSeat, frame.seats, '', exchanges));
+            get('hands').replaceChildren(makeHand(exchangeSeat, display.seats, '', exchanges));
         }
 
         function showOverview(frame) {
@@ -920,8 +965,9 @@
             const actions = sceneViews.get(player).actionsByRound.get(frame.round) ?? [];
             const end = replaySceneAfter(actions, index);
             const recent = actions.slice(Math.max(0, end - 3), end);
-            panel.hidden = !recent.length || (frame.phase !== 'PLAY' && frame.phase !== 'DRAGON');
+            panel.hidden = frame.phase !== 'PLAY' && frame.phase !== 'DRAGON';
             if (panel.hidden) return;
+            panel.toggleAttribute('data-empty', !recent.length);
             const key = [player, ...recent.map(scene => scene.index)].join(':');
             const buttons = get('recent-buttons');
             if (buttons.dataset.scenes !== key) {
@@ -1005,7 +1051,9 @@
         }
 
         function showFrame(nextIndex) {
-            index = Math.max(0, Math.min(nextIndex, frames.length - 1));
+            const target = Math.max(0, Math.min(nextIndex, frames.length - 1));
+            if (index !== target) exchangeComparisonMode = undefined;
+            index = target;
             const frame = frames[index];
             position.value = index;
             if (roundSelect.value !== String(frame.round)) roundSelect.value = frame.round;
@@ -1019,6 +1067,7 @@
             const player = selectedPlayer();
             const fixed = player !== null;
             showDeclaration(replayDeclaration(frame, player));
+            showExchangeComparison(frame);
             get('note').hidden = fixed || frame.wish === null;
             if (!get('note').hidden) {
                 get('note').textContent =
@@ -1050,7 +1099,10 @@
             if (index >= frames.length - 1) { pause(); return; }
             const frame = frames[index];
             const recordedDelay = (frames[index + 1].at_ms - frame.at_ms) / Number(get('speed').value);
-            const minimumDelay = frame.exchangeRecap ? 1500 : replayDeclaration(frame, selectedPlayer()) ? 1200 : 20;
+            let minimumDelay = 20;
+            if (frame.exchangeRecap) minimumDelay = 1500;
+            else if (replayDeclaration(frame, selectedPlayer())) minimumDelay = 1200;
+            else if (frame.closingPass || frame.leadStart) minimumDelay = 900;
             timer = setTimeout(() => {
                 showFrame(index + 1);
                 advance();
@@ -1085,7 +1137,7 @@
         function stepScene(direction) {
             const player = selectedPlayer();
             const frame = frames[index];
-            if (hasExchangeSeatPicker(frame, player)) {
+            if (frame.exchangeRecap && hasExchangeSeatPicker(frame, player)) {
                 const targetSeat = seatOrder[seatOrder.indexOf(exchangeSeat) + direction];
                 if (targetSeat !== undefined) {
                     pause();
@@ -1104,7 +1156,7 @@
                 exchangeSeatRound = next.round;
             }
             const reveal = frame.round !== next.round || frame.phase !== next.phase ||
-                frame.exchangeRecap || next.exchangeRecap || Boolean(replayDeclaration(next, player));
+                frame.exchangeRecap || next.exchangeRecap || next.leadStart || Boolean(replayDeclaration(next, player));
             goToScene(target.index, reveal);
         }
 
@@ -1127,6 +1179,13 @@
         if (enhancedReplay) {
             get('board').classList.add('replay-board-stable');
             get('fixed-action-title').textContent = '최근 행동 상세';
+            for (const mode of ['before', 'after']) {
+                get('exchange-' + mode).addEventListener('click', () => {
+                    pause();
+                    exchangeComparisonMode = mode;
+                    showFrame(index);
+                });
+            }
         }
         mobileLayout.addEventListener('change', () => {
             arrangeControls();
@@ -1142,7 +1201,8 @@
                 const archive = await response.json();
                 players = archive.players;
                 seatOrder = clockwiseSeats(players);
-                ({frames, exchangesByRound, exchangeRecapsByRound} = prepareReplayExchangePlayback(archive.frames));
+                const recordedFrames = enhancedReplay ? prepareReplayTrickFrames(archive.frames) : archive.frames;
+                ({frames, exchangesByRound, exchangeBeforeByRound, exchangeRecapsByRound} = prepareReplayExchangePlayback(recordedFrames));
                 turnHistory = getReplayTurnHistory(frames);
                 frames.forEach((frame, i) => {
                     const round = String(frame.round);

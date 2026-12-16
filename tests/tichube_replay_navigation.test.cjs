@@ -57,3 +57,12 @@ test('keeps only the fixed player actions and groups a declaration with its card
     assert.equal(combined.actions[0].call, 'tichu');
     assert.equal(combined.actions[1].cards[0], '별 3');
 });
+
+test('a confirmed empty lead is a navigable scene without a new action', () => {
+    const play = {by: 0, cards: ['별 2']};
+    const frames = [frame('PLAY', {plays: [play]}), frame('PLAY', {leadStart: true}), frame('PLAY', {plays: [play]})];
+    const scenes = context.buildReplayScenes(frames, context.getReplayTurnHistory(frames));
+    assert.equal(scenes[1].stage, 'lead');
+    assert.equal(scenes[1].actions.length, 0);
+    assert.equal(scenes[2].index, 2);
+});

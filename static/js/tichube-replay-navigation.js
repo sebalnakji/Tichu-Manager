@@ -10,6 +10,7 @@ function buildReplayScenes(frames, turnHistory) {
         }
         let stage;
         if (frame.exchangeRecap) stage = 'exchangeRecap';
+        else if (frame.leadStart) stage = 'lead';
         else if (newRound || previous.phase !== frame.phase) stage = frame.phase;
         else if (index === frames.length - 1) stage = 'last';
         if (stage || actions.length) scenes.push({index, round: frame.round, stage, actions});
